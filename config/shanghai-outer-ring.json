@@ -1,0 +1,21 @@
+{
+  "dataset": "shanghai-outer-ring",
+  "cache": {
+    "path": "outputs/shanghai-outer-ring-20261013-v2/cache-10m",
+    "boundary": "outputs/shanghai-outer-ring-20261013-v2/vector/boundary.geojson",
+    "codec_seed": "outputs/shanghai-outer-ring-20261013-v2/cache-10m",
+    "rebuild": false
+  },
+  "features": {
+    "population": "boundary",
+    "origin_file": null,
+    "boundary": "outputs/shanghai-outer-ring-20261013-v2/vector/boundary.geojson",
+    "main_component_only": false
+  },
+  "terrain": {
+    "boundary": "outputs/shanghai-outer-ring-20261013-v2/vector/boundary.geojson"
+  },
+  "execution": {
+    "threads": 16
+  }
+}

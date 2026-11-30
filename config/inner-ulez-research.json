@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "pipeline_id": "unified-walkability-v1",
+  "pipeline_status": "current",
+  "scope": "Official 2021 Inner ULEZ; original 10 m grid corners strictly inside the polygon; largest weak physical component selected before clipping. Routing and feature context outside the boundary retained.",
+  "population": 1151504,
+  "paths": {
+    "base": "outputs/runpod-ulez-pca512-20261001",
+    "input": "outputs/runpod-ulez-pca512-20261001/input",
+    "pca_fit": "outputs/runpod-ulez-pca512-20261001/full-backup/runs/ulez-l2-pca512-v1",
+    "local_fit": "outputs/runpod-ulez-localmap-pca128-20261001/download/runs/full-inner-ulez",
+    "cache": "outputs/anchor-cache/london/10m-200m-residual254-rans-20260929",
+    "polar_operator": "outputs/central-london-polar-24x72-10m-20260929/sector-operator.npz",
+    "physical_ids": "outputs/network-cleaning/london/physical_ids.json"
+  },
+  "methods": [
+    {
+      "id": "pca3",
+      "label": "PCA",
+      "input_dimensions": 512,
+      "fit_population": 1151504
+    },
+    {
+      "id": "tsne3",
+      "label": "t-SNE",
+      "input_dimensions": 512,
+      "fit_population": 1151504
+    },
+    {
+      "id": "pacmap3",
+      "label": "PaCMAP",
+      "input_dimensions": 512,
+      "fit_population": 1151504
+    },
+    {
+      "id": "phate3",
+      "label": "PHATE3",
+      "input_dimensions": 512,
+      "fit_population": 1151504
+    },
+    {
+      "id": "phate-sgd3",
+      "label": "PHATE SGD",
+      "input_dimensions": 512,
+      "fit_population": 1151504
+    },
+    {
+      "id": "localmap3",
+      "label": "LocalMAP",
+      "input_dimensions": 128,
+      "fit_population": 1151504
+    }
+  ],
+  "display_methods": [
+    "pca3",
+    "tsne3",
+    "localmap3",
+    "phate3"
+  ],
+  "display_sample_count": 20000,
+  "display_sample_seed": 42,
+  "display_sample": "Seed-42 uniform 20,000 distinct rows from the full Inner ULEZ population, shared by all four displayed full-fit manifolds; never refitted. Per-method colors match the saved map palette. Original 10k quality evaluation remains separate.",
+  "comparison": "All displayed quality scores use the same 10k PCA512 reference, 1k queries and 100k pairs. LocalMAP's PCA128 input confounds an algorithm-only comparison. Separate full-population scores are preserved in the source study.",
+  "historical_sources": [
+    {
+      "path": "outputs/central-london-polar-24x72-10m-20260929",
+      "pipeline_status": "input-release",
+      "retained_role": "shared operator and feature functions",
+      "use": "Shared polar operator and feature definition; central cluster labels are not used in the ULEZ atlas."
+    },
+    {
+      "path": "archive/legacy-runs-20261007/outputs/central-london-main-network-l2-maps-20260930",
+      "pipeline_status": "archived",
+      "use": "Earlier central study, retained as a separate scope; not mixed into the full ULEZ fits."
+    },
+    {
+      "path": "archive/legacy-runs-20261007/outputs/whole-london-polar-stretched-rgb-10m-20260930",
+      "pipeline_status": "input-release",
+      "retained_role": "shared origin and border metadata",
+      "use": "Whole-city precursor and border metadata; source colors are superseded by each saved full ULEZ map palette."
+    },
+    {
+      "path": "outputs/runpod-ulez-pca512-20261001",
+      "pipeline_status": "input-release",
+      "use": "Authoritative full ULEZ L2/PCA512 fit, source features, official boundary, original origin identities and fixed 10k comparison sample."
+    },
+    {
+      "path": "outputs/runpod-ulez-localmap-pca128-20261001",
+      "pipeline_status": "input-release",
+      "use": "Authoritative full ULEZ LocalMAP3 extension using the saved PCA128 prefix."
+    }
+  ],
+  "excluded_from_frontend": [
+    "diffusion",
+    "phate2",
+    "independent 10k LocalMAP fit"
+  ],
+  "preservation": "Saved fitted arrays, populations and palettes are immutable input releases. Their producer entrypoints are archived; serve uses the unified entrypoint."
+}

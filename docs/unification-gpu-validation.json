@@ -1,0 +1,176 @@
+{
+  "passed": true,
+  "real_points": 96,
+  "seconds_this_verification": 9.360388000000967,
+  "fit_seconds": 5.91469700000016,
+  "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+  "methods": [
+    "pca",
+    "localmap",
+    "pacmap",
+    "tsne",
+    "phate",
+    "diffusion",
+    "kmeans"
+  ],
+  "parameters": {
+    "backend": "gpu",
+    "knn_backend": "cupy",
+    "normalization": "row-l2",
+    "whiten": false,
+    "pca_dimensions": 8,
+    "pca_batch": 48,
+    "neighbors": 4,
+    "perplexity": 3,
+    "tsne_iterations": 300,
+    "landmarks": 16,
+    "clusters": 4,
+    "seed": 42,
+    "methods": [
+      "pca",
+      "localmap",
+      "pacmap",
+      "tsne",
+      "phate",
+      "diffusion",
+      "kmeans"
+    ],
+    "options": {
+      "localmap_pca_dimensions": 4,
+      "pacmap_iterations": [
+        1,
+        1,
+        4
+      ],
+      "localmap_resample_start": 2,
+      "localmap_resample_every": 1,
+      "phate_neighbors_max": 9,
+      "diffusion_modes": 3,
+      "kmeans_iterations": 3,
+      "optimizer_checkpoint_iterations": 2,
+      "checkpoint_rows": 48,
+      "query_batch": 48,
+      "reference_batch": 96
+    }
+  },
+  "localmap": {
+    "status": "complete",
+    "points": 96,
+    "input_dimensions": 4,
+    "output_dimensions": 3,
+    "optimizer_seconds": 0.18015409997315146,
+    "parameters": {
+      "backend": "gpu",
+      "knn_backend": "cupy",
+      "pca_dimensions": 4,
+      "pca_batch": 48,
+      "checkpoint_rows": 48,
+      "query_batch": 48,
+      "reference_batch": 96,
+      "faiss_scratch_mib": 512,
+      "distance_tolerance": 1e-05,
+      "perplexity": 3,
+      "tsne_iterations": 300,
+      "neighbors": 4,
+      "phate_neighbors_max": 9,
+      "phate_decay": 40,
+      "phate_threshold": 0.0001,
+      "landmarks": 16,
+      "phate_t": "auto",
+      "diffusion_modes": 3,
+      "eigen_tolerance": 1e-07,
+      "eigen_maxiter": 10000,
+      "seed": 42,
+      "pacmap_iterations": [
+        1,
+        1,
+        4
+      ],
+      "pair_batch": 256,
+      "gradient_pair_batch": 262144,
+      "optimizer_checkpoint_iterations": 2,
+      "clusters": 4,
+      "kmeans_iterations": 3,
+      "kmeans_batch": 16384,
+      "quality_queries": 1000,
+      "quality_pairs": 100000,
+      "silhouette_sample": 2000,
+      "plot_points": 10000,
+      "threads": 4,
+      "cpu_working_memory_mib": 128,
+      "telemetry_seconds": 3,
+      "min_available_ram_gib": 24,
+      "min_disk_free_gib": 20,
+      "normalization": "row-l2",
+      "whiten": false,
+      "localmap_pca_dimensions": 4,
+      "localmap_threshold": 10.0,
+      "localmap_coefficient": 5.0,
+      "localmap_resample_every": 1,
+      "localmap_resample_start": 2,
+      "localmap_attempts": 100,
+      "learning_rate": 1.0,
+      "mid_neighbor_ratio": 0.5,
+      "far_pair_ratio": 2.0
+    },
+    "algorithm": "GPU port of LocalMAP gradients/Adam, configurable phases and bounded local pair resampling.",
+    "differences": [
+      "Exact cuVS PCA128 graph instead of approximate FAISS.",
+      "Seeded NumPy initial pair sampler and GPU counter-hash local sampler;GPU atomic accumulation.",
+      "100-retry safety cap applies to all rejected local FP proposals;retain previous pair if exhausted."
+    ],
+    "initialization": "0.01 x existing first3 PCA scores / global PCA128 scalar span, centered;equivalent PCA basis initialization without hidden PCA100.",
+    "resampling": [
+      {
+        "iteration": 3,
+        "fraction": 0.0,
+        "seconds": 0.04457120000733994
+      },
+      {
+        "iteration": 4,
+        "fraction": 0.0,
+        "seconds": 0.0003541000187397003
+      },
+      {
+        "iteration": 5,
+        "fraction": 0.0,
+        "seconds": 0.00031869998201727867
+      }
+    ],
+    "checkpoint": "Atomic Y/Adam/current FP pair snapshot every25 iterations;SIGTERM resumes at last committed snapshot.",
+    "implementation_note": "Official non2D embeddings less thoroughly tested;GPU formulas validated on identical3D inputs/pairs."
+  },
+  "official_oracle": {
+    "status": "passed",
+    "official_package": "0.9.1",
+    "gradient_checks": [
+      {
+        "iteration": 0,
+        "max_gradient_error": 9.5367431640625e-07
+      },
+      {
+        "iteration": 100,
+        "max_gradient_error": 1.1920928955078125e-06
+      },
+      {
+        "iteration": 200,
+        "max_gradient_error": 2.8312206268310547e-07
+      },
+      {
+        "iteration": 201,
+        "max_gradient_error": 1.0728836059570312e-06
+      },
+      {
+        "iteration": 449,
+        "max_gradient_error": 1.0728836059570312e-06
+      }
+    ],
+    "checks": [
+      "Official early/late gradients and reported objective",
+      "Official Adam update",
+      "Local FP constraints and seeded replay",
+      "Bounded no-candidate fallback"
+    ]
+  },
+  "scope": "Small real-feature population and official gradient/Adam comparison; shortened optimizers are functional checks, not full-population model quality or timing."
+}

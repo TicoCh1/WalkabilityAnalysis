@@ -1,0 +1,61 @@
+{
+  "model_id": "crossing-wait-v1",
+  "status": "uncalibrated_scenario",
+  "walking_speed_mps": 1.4,
+  "startup_s": 3.0,
+  "lane_width_m": 3.2,
+  "max_wait_s": 180.0,
+  "road_defaults": {
+    "trunk": {
+      "lanes": 4,
+      "flow_vph": 1200
+    },
+    "primary": {
+      "lanes": 2,
+      "flow_vph": 900
+    },
+    "secondary": {
+      "lanes": 2,
+      "flow_vph": 600
+    },
+    "tertiary": {
+      "lanes": 2,
+      "flow_vph": 400
+    },
+    "residential": {
+      "lanes": 2,
+      "flow_vph": 150
+    },
+    "service": {
+      "lanes": 1,
+      "flow_vph": 60
+    },
+    "default": {
+      "lanes": 2,
+      "flow_vph": 200
+    }
+  },
+  "scenarios": {
+    "low": {
+      "flow_multiplier": 0.5,
+      "cycle_s": 60,
+      "walk_s": 20
+    },
+    "central": {
+      "flow_multiplier": 1.0,
+      "cycle_s": 90,
+      "walk_s": 20
+    },
+    "high": {
+      "flow_multiplier": 1.5,
+      "cycle_s": 120,
+      "walk_s": 15
+    }
+  },
+  "parameter_provenance": "FHWA 1998 supplies signal and gap mechanisms and the 3 s startup recommendation. Zebra coefficients are Goldschmidt 1977 eq12, not calibrated to current London. Other defaults are exploratory assumptions. Flow is total conflicting vehicles per hour for the represented carriageway, not per lane. Signal timing is independent of width in v1. Walking speed 1.4 m/s follows the project baseline, not the FHWA design-speed recommendation.",
+  "zebra_regression": {
+    "intercept_s": 0.97,
+    "seconds_per_vph": 0.0023,
+    "source": "Goldschmidt 1977 SR356, printed p13 eq12; historical regression, unvalidated transfer"
+  }
+}

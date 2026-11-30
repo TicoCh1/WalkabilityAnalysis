@@ -1,0 +1,479 @@
+{
+  "passed": true,
+  "scope": "From-scratch native routing, timefield rasterization and encoding on the existing full London graph; not full-city OSM-to-cache end-to-end runtime.",
+  "source_dataset": "london",
+  "graph": "outputs/network-cleaning/london/graph.bin",
+  "cells": "outputs/network-cleaning/london/cells.bin",
+  "selection": {
+    "seed": 724,
+    "method": "8192 uniform samples without replacement from non-alias full anchors in registered lookup.npz"
+  },
+  "threads": 4,
+  "compiler": "Installed MSVC x64, /O2 /EHsc /std:c++20; same settings for old and new",
+  "gpu_used": false,
+  "repetitions": 3,
+  "order": [
+    "old,new",
+    "new,old",
+    "old,new"
+  ],
+  "summary": {
+    "native_core_s": {
+      "old_median": 22.548878999999996,
+      "new_median": 17.30044590000001,
+      "speedup": 1.3033698166126448,
+      "reduction_percent": 23.27580497460644,
+      "old_range": [
+        22.486660600000004,
+        27.455500900000004
+      ],
+      "new_range": [
+        17.03499230000001,
+        20.282377199999996
+      ]
+    },
+    "wall_s": {
+      "old_median": 25.382909800013294,
+      "new_median": 18.77301430000807,
+      "speedup": 1.3520955875478335,
+      "reduction_percent": 26.04073194162224,
+      "old_range": [
+        25.184617299993988,
+        30.59376039999188
+      ],
+      "new_range": [
+        18.551546899980167,
+        21.63252780001494
+      ]
+    },
+    "peak_working_set_bytes": {
+      "old_median": 1424842752,
+      "new_median": 676720640,
+      "speedup": 2.105511000817117,
+      "reduction_percent": 52.505591297698516,
+      "old_range": [
+        1423437824,
+        1425989632
+      ],
+      "new_range": [
+        676671488,
+        676864000
+      ]
+    }
+  },
+  "queries": 8192,
+  "total_road_slots": 193334056,
+  "total_finite_time_values": 187808271,
+  "overflow_values": 557160,
+  "encoded_bytes": 34367073,
+  "all_encoded_bytes_identical": true,
+  "same_settled_nodes": true,
+  "runs": {
+    "old": [
+      {
+        "label": "final-old0",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 30.59376039999188,
+        "native_core_s": 27.455500900000004,
+        "peak_working_set_bytes": 1425989632,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.154812 s\r\nQueries 6464/8192; routing 21.4872 s\r\n"
+      },
+      {
+        "label": "final-old1",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 25.382909800013294,
+        "native_core_s": 22.548878999999996,
+        "peak_working_set_bytes": 1423437824,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.162133 s\r\nQueries 6464/8192; routing 17.5799 s\r\n"
+      },
+      {
+        "label": "final-old2",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 25.184617299993988,
+        "native_core_s": 22.486660600000004,
+        "peak_working_set_bytes": 1424842752,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.155788 s\r\nQueries 6464/8192; routing 17.8316 s\r\n"
+      }
+    ],
+    "new": [
+      {
+        "label": "final-new0",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 21.63252780001494,
+        "native_core_s": 20.282377199999996,
+        "peak_working_set_bytes": 676864000,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.114981 s\r\nQueries 6464/8192; routing 15.5395 s\r\nContext metrics {\"index_s\":0.368448,\"route_worker_elapsed_s\":51.1581,\"field_worker_elapsed_s\":14.2801,\"encode_worker_elapsed_s\":11.3278,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      },
+      {
+        "label": "final-new1",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 18.77301430000807,
+        "native_core_s": 17.03499230000001,
+        "peak_working_set_bytes": 676720640,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.150402 s\r\nQueries 6464/8192; routing 13.91 s\r\nContext metrics {\"index_s\":0.517092,\"route_worker_elapsed_s\":43.4067,\"field_worker_elapsed_s\":10.7754,\"encode_worker_elapsed_s\":10.1743,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      },
+      {
+        "label": "final-new2",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 4,
+        "wall_s": 18.551546899980167,
+        "native_core_s": 17.30044590000001,
+        "peak_working_set_bytes": 676671488,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.116338 s\r\nQueries 6464/8192; routing 13.4752 s\r\nContext metrics {\"index_s\":0.345542,\"route_worker_elapsed_s\":43.7695,\"field_worker_elapsed_s\":11.5697,\"encode_worker_elapsed_s\":9.96836,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      }
+    ]
+  },
+  "synthetic": {
+    "queries": 64,
+    "cases": [
+      {
+        "metric": "time",
+        "threads": 1,
+        "byte_identical": true
+      },
+      {
+        "metric": "time",
+        "threads": 4,
+        "byte_identical": true
+      },
+      {
+        "metric": "time",
+        "threads": 16,
+        "byte_identical": true
+      },
+      {
+        "metric": "distance",
+        "threads": 1,
+        "byte_identical": true
+      },
+      {
+        "metric": "distance",
+        "threads": 4,
+        "byte_identical": true
+      },
+      {
+        "metric": "distance",
+        "threads": 16,
+        "byte_identical": true
+      }
+    ],
+    "empty_fields_identical": true
+  },
+  "long_roads": {
+    "byte_identical": true,
+    "queries": 64,
+    "metrics": {
+      "index_s": 0.000326,
+      "route_worker_elapsed_s": 0.0005425,
+      "field_worker_elapsed_s": 0.0026668,
+      "encode_worker_elapsed_s": 0.0009026,
+      "roadwise_queries": 0,
+      "cellwise_queries": 64
+    }
+  },
+  "codec": {
+    "cases": [
+      {
+        "symbols": 0,
+        "old_s": 2.929999027401209e-05,
+        "new_s": 8.000002708286047e-06,
+        "byte_identical": true
+      },
+      {
+        "symbols": 1,
+        "old_s": 7.199996616691351e-06,
+        "new_s": 5.1000097300857306e-06,
+        "byte_identical": true
+      },
+      {
+        "symbols": 2,
+        "old_s": 6.500020390376449e-06,
+        "new_s": 5.199981387704611e-06,
+        "byte_identical": true
+      },
+      {
+        "symbols": 257,
+        "old_s": 1.2800010154023767e-05,
+        "new_s": 1.4599994756281376e-05,
+        "byte_identical": true
+      },
+      {
+        "symbols": 4096,
+        "old_s": 6.550000398419797e-05,
+        "new_s": 8.679999154992402e-05,
+        "byte_identical": true
+      },
+      {
+        "symbols": 1000000,
+        "old_s": 0.007744700007606298,
+        "new_s": 0.007458499982021749,
+        "byte_identical": true
+      }
+    ],
+    "reciprocal_frequency_range": [
+      1,
+      32768
+    ],
+    "reciprocal_states_checked": 1212416,
+    "byte_parity": true
+  },
+  "fresh_small_cache": {
+    "runs": [
+      {
+        "backend": "old",
+        "origins": 97,
+        "anchors": 6,
+        "full_fields": 4,
+        "aliases": 2,
+        "prepare_s": 0.18095280000125058,
+        "build_s": 0.2281123000138905,
+        "validation_s": 8.056929399986984,
+        "total_s": 8.465994500002125,
+        "storage_validation": {
+          "passed": true,
+          "fields": 4,
+          "ans_bytes": 97,
+          "all_ans_streams_reencoded_identically": true,
+          "query_samples": 32,
+          "exact_reachable_pixels": 2452,
+          "mae_s": 10.957580288343053,
+          "max_error_s": 43.09738355870246,
+          "theoretical_codebook_bound_s": 3183.43751,
+          "seconds": 8.051766300020972,
+          "scope": "Exhaustive storage and fresh sampled exact routing; not a citywide error guarantee"
+        },
+        "native_phase_metrics": {}
+      },
+      {
+        "backend": "new",
+        "origins": 97,
+        "anchors": 6,
+        "full_fields": 4,
+        "aliases": 2,
+        "prepare_s": 0.10642379999626428,
+        "build_s": 0.35673110000789165,
+        "validation_s": 0.1971740999724716,
+        "total_s": 0.6603289999766275,
+        "storage_validation": {
+          "passed": true,
+          "fields": 4,
+          "ans_bytes": 97,
+          "all_ans_streams_reencoded_identically": true,
+          "query_samples": 32,
+          "exact_reachable_pixels": 2452,
+          "mae_s": 10.957580288343053,
+          "max_error_s": 43.09738355870246,
+          "theoretical_codebook_bound_s": 3183.43751,
+          "seconds": 0.1922187999880407,
+          "scope": "Exhaustive storage and fresh sampled exact routing; not a citywide error guarantee"
+        },
+        "native_phase_metrics": {
+          "index_s": 0.0001903,
+          "route_worker_elapsed_s": 0.0002515,
+          "field_worker_elapsed_s": 0.0015715,
+          "encode_worker_elapsed_s": 4.9e-05,
+          "roadwise_queries": 4,
+          "cellwise_queries": 0
+        }
+      }
+    ],
+    "payload_files_identical": true,
+    "all_origin_queries_identical": true,
+    "scope": "Fresh small cache preparation/build/validation using the same orchestration and old versus optimized native producer; not a full-city benchmark.",
+    "timing_note": "Correctness fixture only: cold lazy native builds and startup dominate; these timings are excluded from speedup claims."
+  },
+  "retained_original_cache_replay_passed": true,
+  "phase_time_semantics": "Sum of wall-clock elapsed durations in worker threads; not exclusive CPU time; diagnostic only",
+  "limitations": [
+    "Existing full London graph and sampled anchors, not a new city full rebuild.",
+    "Input filesystem caches warm during alternating runs; local CPU scheduling/frequency variation remains.",
+    "Peak working set is the native worker only, not the entire Python job.",
+    "Cold compiler builds are excluded from paired native measurements.",
+    "Fresh 97-origin cache is a correctness fixture, not a speed benchmark."
+  ],
+  "thread_scaling": {
+    "note": "Different worker counts: includes extra CPU parallelism; separate from the same-four-thread algorithm comparison. Explicit --set execution.threads=16; default remains four.",
+    "eight_threads": {
+      "label": "scaled-8",
+      "sample": "city-8192",
+      "queries": 8192,
+      "threads": 8,
+      "wall_s": 12.830526999983704,
+      "native_core_s": 11.360275600000001,
+      "peak_working_set_bytes": 782442496,
+      "settled_nodes": 172392614,
+      "slots": 193334056,
+      "finite": 187808271,
+      "overflow": 557160,
+      "encoded_bytes": 34367073,
+      "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.0633273 s\r\nQueries 6464/8192; routing 8.959 s\r\nContext metrics {\"index_s\":0.410952,\"route_worker_elapsed_s\":48.1819,\"field_worker_elapsed_s\":14.9576,\"encode_worker_elapsed_s\":10.9471,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+    },
+    "sixteen_threads": [
+      {
+        "label": "scaled-16",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 16,
+        "wall_s": 9.860114299983252,
+        "native_core_s": 8.373972199999999,
+        "peak_working_set_bytes": 993013760,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.0667539 s\r\nQueries 6464/8192; routing 6.73045 s\r\nContext metrics {\"index_s\":0.39841,\"route_worker_elapsed_s\":56.9869,\"field_worker_elapsed_s\":16.7837,\"encode_worker_elapsed_s\":12.3826,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      },
+      {
+        "label": "scaled-16-r1",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 16,
+        "wall_s": 9.06541159999324,
+        "native_core_s": 7.783057800000002,
+        "peak_working_set_bytes": 992681984,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.0488276 s\r\nQueries 6464/8192; routing 6.10294 s\r\nContext metrics {\"index_s\":0.322431,\"route_worker_elapsed_s\":50.499,\"field_worker_elapsed_s\":15.2122,\"encode_worker_elapsed_s\":11.0596,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      },
+      {
+        "label": "scaled-16-r2",
+        "sample": "city-8192",
+        "queries": 8192,
+        "threads": 16,
+        "wall_s": 8.81402329998673,
+        "native_core_s": 7.571285000000002,
+        "peak_working_set_bytes": 993394688,
+        "settled_nodes": 172392614,
+        "slots": 193334056,
+        "finite": 187808271,
+        "overflow": 557160,
+        "encoded_bytes": 34367073,
+        "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.0461327 s\r\nQueries 6464/8192; routing 5.93463 s\r\nContext metrics {\"index_s\":0.334817,\"route_worker_elapsed_s\":49.394,\"field_worker_elapsed_s\":14.8829,\"encode_worker_elapsed_s\":10.8535,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+      }
+    ],
+    "summary": {
+      "native_core_s": {
+        "new_16_thread_median": 7.783057800000002,
+        "old_4_thread_median": 22.548878999999996,
+        "speedup": 2.897174809623024,
+        "reduction_percent": 65.48361539391824,
+        "range": [
+          7.571285000000002,
+          8.373972199999999
+        ]
+      },
+      "wall_s": {
+        "new_16_thread_median": 9.06541159999324,
+        "old_4_thread_median": 25.382909800013294,
+        "speedup": 2.7999732301214233,
+        "reduction_percent": 64.28537282991688,
+        "range": [
+          8.81402329998673,
+          9.860114299983252
+        ]
+      },
+      "peak_working_set_bytes": {
+        "new_16_thread_median": 993013760,
+        "old_4_thread_median": 1424842752,
+        "speedup": 1.4348670777734238,
+        "reduction_percent": 30.307133288487965,
+        "range": [
+          992681984,
+          993394688
+        ]
+      }
+    },
+    "all_encoded_bytes_identical": true
+  },
+  "unused_cell_mask": {
+    "byte_identical": true,
+    "queries": 64,
+    "case": "Stored cell centre with no road visits remains outside the encoded road mask"
+  },
+  "final_source_rechecks": [
+    {
+      "label": "release-check-4",
+      "sample": "city-8192",
+      "queries": 8192,
+      "threads": 4,
+      "wall_s": 16.544621000008192,
+      "native_core_s": 15.358197999999998,
+      "peak_working_set_bytes": 676855808,
+      "settled_nodes": 172392614,
+      "slots": 193334056,
+      "finite": 187808271,
+      "overflow": 557160,
+      "encoded_bytes": 34367073,
+      "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.105137 s\r\nQueries 6464/8192; routing 12.1475 s\r\nContext metrics {\"index_s\":0.320871,\"route_worker_elapsed_s\":39.3998,\"field_worker_elapsed_s\":9.8132,\"encode_worker_elapsed_s\":9.0094,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+    },
+    {
+      "label": "release-check-16",
+      "sample": "city-8192",
+      "queries": 8192,
+      "threads": 16,
+      "wall_s": 9.004375099990284,
+      "native_core_s": 7.799612000000002,
+      "peak_working_set_bytes": 992129024,
+      "settled_nodes": 172392614,
+      "slots": 193334056,
+      "finite": 187808271,
+      "overflow": 557160,
+      "encoded_bytes": 34367073,
+      "log": "Directed components 154273; queries 8192\r\nQueries 64/8192; routing 0.0459466 s\r\nQueries 6464/8192; routing 6.06621 s\r\nContext metrics {\"index_s\":0.320043,\"route_worker_elapsed_s\":50.5443,\"field_worker_elapsed_s\":14.4093,\"encode_worker_elapsed_s\":11.1149,\"roadwise_queries\":8192,\"cellwise_queries\":0}\r\n"
+    }
+  ],
+  "final_source_note": "Post-review mask guard excludes unreferenced stored cell centres; complete real streams rechecked at four and sixteen workers.",
+  "production_preview_restarted_and_checked": {
+    "ready": true,
+    "population": 1151504,
+    "origin": 1608819,
+    "cached_preview": true,
+    "projection": true,
+    "live_vectors": true
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "date": "2026-10-14",
+  "passed": true,
+  "command": "python -m unittest discover -s tests -p test_cache_update.py -v",
+  "tests": 11,
+  "elapsed_seconds": 107.769,
+  "fixture": {
+    "nodes": 52,
+    "physical_roads": 79,
+    "road_origins": 9536,
+    "full_fields": 235,
+    "description": "7.2 km bidirectional grid, spatially nearby inaccessible island with a long one-way connector, and a distant independent grid"
+  },
+  "checks": [
+    "No-op release reuses all fields and is accepted by downstream cached coverage",
+    "Directional movement and entry-delay edits remain local and support chained updates",
+    "Geometry edits preserve untouched road/cell visits, stable existing cell IDs and remote anchors",
+    "A no-op following a geometry update retains all fields through persisted cumulative geometry coordinates",
+    "Removed road slots disappear from the active mask despite retained cell tombstones",
+    "A new direction rebuilds windows containing previously unreachable targets beyond finite prefix bounds",
+    "Road addition supports a prepared dry-run followed by the same owned resumable build",
+    "An appended node preserves existing native identities and supports a new branch",
+    "Legacy caches without per-field maximum indices update without a citywide routing-index pass",
+    "Routing influence can extend through a detour more than 5 km from the stored local target",
+    "Changed edit inputs are rejected and historical facility attachments are refused for edited roads",
+    "Native interruption after a committed batch plus an uncommitted pack/index tail resumes correctly"
+  ],
+  "independent_comparison": {
+    "road_cell_visits": "Every physical road compared by cell coordinates and exact visit fractions against a fresh full native rasterization",
+    "timefields": "Every logical anchor compared with a cold native build using fresh full rasterization; reconstructed queries sampled across each edited population",
+    "precision": "Exact array equality, including infinity support; unchanged frozen format-2 codec",
+    "city_validation": "incremental-city-validation.json"
+  },
+  "scope": "Regression fixtures and a retained Shanghai road-cost exercise; no acquisition accuracy, full downstream analysis, or general wall-time speedup claim"
+}

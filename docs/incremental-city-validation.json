@@ -1,0 +1,71 @@
+{
+  "scenario": "One central Shanghai directed road movement +30 s and entry delay +15 s; legacy base without per-field bounds",
+  "edit": {
+    "physical_id": "osm328764027_0_7",
+    "forward": {
+      "move_s": 60.917906882861544,
+      "delay_s": 15.0
+    }
+  },
+  "incremental": {
+    "status": "complete",
+    "dataset": "shanghai-outer-ring",
+    "base_cache": "outputs/shanghai-outer-ring-20261013-v2/cache-10m",
+    "vector": "outputs/incremental-shanghai-validation-20261014/job/graphs/shanghai-outer-ring",
+    "cache": "outputs/incremental-shanghai-validation-20261014/job/cache",
+    "changes": {
+      "changed": [
+        74831
+      ],
+      "geometry": [],
+      "tails": [
+        32035
+      ],
+      "reachability_may_expand": false
+    },
+    "cell_update": {
+      "rasterized_roads": 0,
+      "reused_roads": 119755
+    },
+    "fields": {
+      "total_full_fields": 60914,
+      "reused_fields": 55594,
+      "rebuilt_fields": 5320,
+      "reuse_fraction": 0.9126637554585153,
+      "legacy_fields_decoded": 15108,
+      "reachability_source_groups": 0,
+      "reasons": {
+        "new_or_moved_anchor": 0,
+        "edited_source_road": 1,
+        "changed_window_geometry": 0,
+        "routing_prefix_within_old_arrival_bound": 5320,
+        "newly_reachable_targets": 0
+      }
+    },
+    "rule": "Old-route prefix lower bounds plus geometry/source identity and directed newly reachable target checks; no fixed geographic cutoff",
+    "downstream": "Coverage/features/fits/terrain/facility attachments are not inherited from the old road release",
+    "seconds": 120.49649109999882,
+    "validation": {
+      "passed": true,
+      "fields": 5320,
+      "ans_bytes": 15689123,
+      "all_ans_streams_reencoded_identically": true,
+      "inherited_verified_fields": 55594,
+      "query_samples": 64,
+      "exact_reachable_pixels": 860407,
+      "mae_s": 15.216830716771836,
+      "max_error_s": 47.68671469476453,
+      "theoretical_codebook_bound_s": 3183.43751,
+      "seconds": 15.082222699998965,
+      "scope": "Changed-field storage; unchanged streams inherited from verified base and fresh sampled exact routing; not a citywide error guarantee"
+    }
+  },
+  "cold_comparison": {
+    "all_full_field_records_identical": true,
+    "fields": 60914,
+    "ans_bytes": 142104944,
+    "origin_queries": 96,
+    "cold_routing_and_packing_seconds": 59.113092499999766,
+    "scope": "Every fresh native compressed field and 96 reconstructed queries on identical edited graph/anchor input; acquisition correctness and downstream fits are outside this check"
+  }
+}

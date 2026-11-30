@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "continuous_roads_identical": true,
+  "bands_identical": true,
+  "origin_identical": true,
+  "omitted_unused_pixel_work": true,
+  "scope": "Same real Atlas origin and routing; vector response only needs road geometry and arrival times. No cold/warm speed ratio claimed."
+}

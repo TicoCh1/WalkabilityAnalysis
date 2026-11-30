@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "dataset": "london",
+  "graph": {
+    "component_max_m": 50,
+    "population": "all"
+  },
+  "cache": {
+    "path": "outputs/anchor-cache/london/10m-200m-residual254-rans-20260929",
+    "anchor_spacing_m": 200,
+    "window_m": 3000,
+    "pixel_m": 10,
+    "limit_bytes": 10000000000,
+    "boundary": null,
+    "codec_seed": "outputs/anchor-cache/london/10m-200m-residual254-rans-20260929",
+    "rebuild": false
+  },
+  "coverage": {
+    "backend": "cache",
+    "origins": "road10",
+    "snap_m": 40,
+    "horizon_s": 900,
+    "radius_m": 1260
+  },
+  "features": {
+    "population": "atlas",
+    "origin_file": "outputs/runpod-ulez-pca512-20261001/input/origins.npz",
+    "boundary": "outputs/runpod-ulez-pca512-20261001/input/boundary.geojson",
+    "main_component_only": true,
+    "radius_m": 1200,
+    "rings": 24,
+    "sectors": 72,
+    "quadrature_m": 1,
+    "decay_s": 600,
+    "channels": [
+      "affinity",
+      "density"
+    ],
+    "descriptor": "fourier-magnitude",
+    "area_weights": true,
+    "hermitian_weights": true,
+    "border": "exact",
+    "rebuild": false
+  },
+  "fit": {
+    "backend": "auto",
+    "knn_backend": "auto",
+    "normalization": "row-l2",
+    "whiten": false,
+    "pca_dimensions": 512,
+    "pca_batch": 4096,
+    "neighbors": 30,
+    "perplexity": 50,
+    "tsne_iterations": 750,
+    "landmarks": 2000,
+    "clusters": 16,
+    "seed": 42,
+    "methods": [
+      "pca",
+      "tsne",
+      "phate",
+      "localmap"
+    ],
+    "options": {},
+    "cpu_fallback": true,
+    "cpu_below_points": 4096,
+    "gpu_memory_fraction": 0.75,
+    "gpu_scratch_bytes": 2147483648
+  },
+  "terrain": {
+    "transform": "sqrt",
+    "maximum_percent": 100,
+    "fill": "strict",
+    "normal": "unit-vector",
+    "fade_m": 0,
+    "integration_screen": 4e-06,
+    "integration_tolerance": 0.0002,
+    "integration_iterations": 240,
+    "edited_height": null,
+    "boundary": null,
+    "fade_domain": "boundary",
+    "integration_rule": "weighted-normal",
+    "integration_smooth": 0.02,
+    "integration_slope_scale": 10.0,
+    "frame": "data",
+    "bounds": null
+  },
+  "execution": {
+    "threads": 4,
+    "feature_workers": 4,
+    "batch": 4096,
+    "resume": true,
+    "router": "cpp",
+    "coverage_workers": 4
+  },
+  "profiles": {
+    "atlas": {},
+    "exact-road10": {
+      "coverage": {
+        "backend": "exact",
+        "origins": "road10"
+      }
+    },
+    "cached-road10": {
+      "coverage": {
+        "backend": "cache",
+        "origins": "road10"
+      }
+    },
+    "raw-polar": {
+      "features": {
+        "descriptor": "polar",
+        "area_weights": false,
+        "hermitian_weights": false
+      }
+    },
+    "fourier-complex": {
+      "features": {
+        "descriptor": "fourier-complex"
+      }
+    },
+    "cartesian-time": {
+      "features": {
+        "descriptor": "cartesian-time"
+      }
+    },
+    "filled-relief": {
+      "terrain": {
+        "fill": "harmonic",
+        "fade_m": 100
+      }
+    },
+    "integrated-relief": {
+      "terrain": {
+        "fill": "integrated",
+        "fade_m": 100
+      }
+    },
+    "cpu": {
+      "fit": {
+        "backend": "cpu"
+      }
+    },
+    "gpu": {
+      "fit": {
+        "backend": "gpu"
+      }
+    },
+    "uniform-integrated-relief": {
+      "terrain": {
+        "fill": "integrated",
+        "integration_rule": "uniform-direction"
+      }
+    },
+    "cpu-fast": {
+      "fit": {
+        "backend": "cpu",
+        "knn_backend": "faiss-hnsw"
+      }
+    }
+  }
+}

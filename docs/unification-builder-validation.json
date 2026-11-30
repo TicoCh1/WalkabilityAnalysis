@@ -1,0 +1,40 @@
+{
+  "passed": true,
+  "origins": 56,
+  "logical_anchors": 4,
+  "aliases": 3,
+  "storage_validation": {
+    "passed": true,
+    "fields": 1,
+    "ans_bytes": 10,
+    "all_ans_streams_reencoded_identically": true,
+    "query_samples": 32,
+    "exact_reachable_pixels": 2776,
+    "mae_s": 0.032939042974408486,
+    "max_error_s": 13.760496012889087,
+    "theoretical_codebook_bound_s": 3183.43751,
+    "seconds": 0.5813966999994591,
+    "scope": "Exhaustive storage and fresh sampled exact routing; not a citywide error guarantee"
+  },
+  "changed_horizon_checks": [
+    {
+      "horizon_s": 300,
+      "radius_m": 420,
+      "origins": 114,
+      "mean_covered": 75.64912280701755
+    },
+    {
+      "horizon_s": 600,
+      "radius_m": 840,
+      "origins": 114,
+      "mean_covered": 84.87719298245614
+    },
+    {
+      "horizon_s": 900,
+      "radius_m": 1260,
+      "origins": 114,
+      "mean_covered": 84.87719298245614
+    }
+  ],
+  "scope": "Fresh synthetic graph in projected London coordinates; includes unequal directional speeds, entry waits and one-way edges. This is not a full-city rebuild benchmark."
+}

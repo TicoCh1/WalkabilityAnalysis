@@ -1,0 +1,47 @@
+{
+  "default": "london",
+  "datasets": [
+    {
+      "id": "london",
+      "label": "London",
+      "crs": "EPSG:27700",
+      "topology": "outputs/london-cch/topology-v1",
+      "metric": "outputs/london-cch/walking-v1",
+      "geometry": "data/london_osm/london_network.gpkg",
+      "boundary": "data/london/source/greater_london.gpkg",
+      "clip_results": false,
+      "crossings": "outputs/london-crossings/crossing-wait-v1.json",
+      "street_coverage": "outputs/network-cleaning/london/dependencies/coverage-v1.sqlite",
+      "scope": "Greater London with the saved surrounding routing network. OSM: 16 September 2026. Short isolated components with total length <=50 m excluded; larger independent networks retained.",
+      "preset_note": "Ground-level Exit 2 by Dominion Theatre. Platform access time excluded.",
+      "places": [
+        {
+          "name": "Tottenham Court Road",
+          "lat": 51.5165669,
+          "lon": -0.1301739
+        }
+      ],
+      "network_filter": "outputs/network-cleaning/london/filter.json",
+      "coverage_display_metadata": "outputs/network-cleaning/london/display-color.json"
+    },
+    {
+      "id": "shanghai-outer-ring",
+      "label": "Shanghai S20 interior",
+      "crs": "EPSG:32651",
+      "boundary": "outputs/shanghai-outer-ring-20261013-v2/vector/boundary.geojson",
+      "geometry": "outputs/shanghai-outer-ring-20261013-v2/vector/roads.gpkg",
+      "native_graph_dir": "outputs/shanghai-outer-ring-20261013-v2/vector",
+      "native_cells": "outputs/shanghai-outer-ring-20261013-v2/cache-10m/road-cells-10m.bin",
+      "network_filter": "outputs/shanghai-outer-ring-20261013-v2/vector/filter.json",
+      "clip_results": true,
+      "scope": "Interior enclosed by the S20 inner carriageway centreline, including Xupu Bridge and the Outer Ring Tunnel; 3 km routing halo with whole ways. OSM snapshot 2026-10-13T02:06:18Z. Components <=50 m removed; larger independent walking networks retained. Named Huangpu motor vehicle tunnels are excluded by the explicit Shanghai pedestrian prohibition profile.",
+      "places": [
+        {
+          "name": "People's Square",
+          "lat": 31.2304,
+          "lon": 121.4737
+        }
+      ]
+    }
+  ]
+}

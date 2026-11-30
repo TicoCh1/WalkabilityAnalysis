@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "walkability-research"
+version = "0.2.0"
+description = "One configurable walkability pipeline with preserved compressed timefields and CPU fallback"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+array = ["numpy>=1.26"]
+map = ["pyproj>=3.6,<4", "shapely>=2,<3", "numpy>=1.26"]
+pipeline = ["numpy>=1.26", "scipy>=1.11", "pyproj>=3.6,<4", "shapely>=2,<3", "Pillow>=10", "zstandard>=0.22", "threadpoolctl>=3", "scikit-learn>=1.5"]
+cpu = ["pacmap>=0.9", "numba>=0.61", "faiss-cpu>=1.9", "phate>=2", "umap-learn>=0.5", "matplotlib>=3.9"]
+gpu = ["cupy-cuda13x>=14"]
+
+[project.scripts]
+walkability = "walkability.unified:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

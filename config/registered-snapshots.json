@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "metric_manifests": {
+    "london": {
+      "path": "outputs/london-cch/walking-v1/manifest.json",
+      "bytes": 1155,
+      "mtime_ns": 1789574790378638800
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "passed": true,
+  "real_london_origins": 8,
+  "parallel_coverage_byte_identical": true,
+  "real_london_stages": {
+    "cache": {
+      "status": "complete",
+      "seconds": 0.03913940000347793
+    },
+    "coverage": {
+      "status": "complete",
+      "seconds": 1.742106000019703
+    },
+    "features": {
+      "status": "complete",
+      "seconds": 5.402354000019841
+    },
+    "fit": {
+      "status": "complete",
+      "seconds": 1.507574699993711
+    },
+    "geotiff": {
+      "status": "complete",
+      "seconds": 1.6217708000040147
+    },
+    "graph": {
+      "status": "complete",
+      "seconds": 0.014712799980770797
+    },
+    "terrain": {
+      "status": "complete",
+      "seconds": 0.14985700001125224
+    }
+  },
+  "fresh_canonical_stages": {
+    "cache": {
+      "status": "complete",
+      "seconds": 1.1567954999918584
+    },
+    "coverage": {
+      "status": "complete",
+      "seconds": 0.35689240001374856
+    },
+    "features": {
+      "status": "complete",
+      "seconds": 1.7572964999999385
+    },
+    "fit": {
+      "status": "complete",
+      "seconds": 2.3825041000091005
+    },
+    "geotiff": {
+      "status": "complete",
+      "seconds": 1.4512715000018943
+    },
+    "graph": {
+      "status": "complete",
+      "seconds": 0.2371522999892477
+    },
+    "terrain": {
+      "status": "complete",
+      "seconds": 0.07276840001577511
+    }
+  },
+  "fresh_canonical_origins": 142,
+  "geotiff_arrays_reopened_identically": true,
+  "scope": "Small real and synthetic end-to-end runs; no full-city end-to-end timing claim."
+}

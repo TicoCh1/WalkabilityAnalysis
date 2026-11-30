@@ -1,0 +1,37 @@
+{
+  "pure_cpu_passed": true,
+  "cupy_imported": false,
+  "real_points": 96,
+  "backend": {
+    "backend": "cpu",
+    "reason": "explicit pure CPU profile",
+    "points": 96
+  },
+  "neighbors": {
+    "status": "complete",
+    "points": 96,
+    "neighbors": 54,
+    "backend": "faiss-cpu-flat-float32-exact",
+    "seconds": 0.22620640002423897,
+    "distances": "Squared Euclidean float32; self excluded; distinct duplicates retained.",
+    "audit_queries": 32,
+    "max_distance_error": 1.4916765489481065e-08,
+    "ranking_boundary_violations": 0,
+    "graph_policy": "One shared exact PCA-space neighbor cache; PaCMAP/Diffusion formerly used approximate HNSW."
+  },
+  "methods": [
+    "pca",
+    "localmap",
+    "pacmap",
+    "tsne",
+    "phate",
+    "diffusion",
+    "kmeans"
+  ],
+  "scope": "Small real-feature population and shortened optimizers; not citywide CPU performance or fitted model quality.",
+  "cpu_gpu_pair_resampling_identical": true,
+  "insufficient_memory_dispatch_passed": true,
+  "allocation_fallback_with_pca_reuse_passed": true,
+  "timing_note": "Validation was resumed; wrapper wall time is not a fresh fit benchmark.",
+  "allocation_failure": "Injected CuPy allocation exception; no device memory was exhausted."
+}

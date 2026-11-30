@@ -1,0 +1,6 @@
+{
+  "runtime-allocation": true,
+  "native-allocation": true,
+  "validation_failure_propagated": true,
+  "scope": "Injected CUDA/native allocation failures with a real 48x64 feature slice and real CPU PCA completion; no hardware exhaustion."
+}

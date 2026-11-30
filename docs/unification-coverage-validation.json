@@ -1,0 +1,44 @@
+{
+  "passed": true,
+  "same_road_origins": 32,
+  "cached_seconds": 0.25145109998993576,
+  "exact_seconds_including_graph_load": 0.8299928999913391,
+  "errors": {
+    "percent": {
+      "mae": 0.08747567526523226,
+      "max": 0.43112091437738176
+    },
+    "east": {
+      "mae": 0.002448655030302842,
+      "max": 0.010323037549160283
+    },
+    "north": {
+      "mae": 0.0024637842136150134,
+      "max": 0.012107939420028302
+    }
+  },
+  "missing_road_slots": 0,
+  "parameter_variants": [
+    {
+      "descriptor": "polar",
+      "dimensions": 128
+    },
+    {
+      "descriptor": "fourier-magnitude",
+      "dimensions": 72
+    },
+    {
+      "descriptor": "fourier-complex",
+      "dimensions": 144
+    },
+    {
+      "descriptor": "cartesian-time",
+      "dimensions": 1600
+    },
+    {
+      "descriptor": "cartesian-affinity",
+      "dimensions": 1600
+    }
+  ],
+  "scope": "Same archived road positions and circle denominators. Cached coverage remains approximate; exact worker timing includes graph/cell startup. Not a full-city benchmark."
+}

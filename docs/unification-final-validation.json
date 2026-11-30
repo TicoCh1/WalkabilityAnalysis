@@ -1,0 +1,10 @@
+{
+  "configuration_profiles_valid": true,
+  "ambiguous_option_rejected": true,
+  "fresh_cpu_pca_seconds": 1.3961378000094555,
+  "small_population_avoids_covariance_pass": true,
+  "rendered_geotiffs_read_back": 13,
+  "weighted_normal_objective_matches_archived_formula": true,
+  "terrain_relative_residual": 2.331762108855195e-10,
+  "python_parse_passed": true
+}
