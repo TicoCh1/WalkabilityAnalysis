@@ -39,7 +39,7 @@ function clip({limit,palette,geojson}){
 self.onmessage=async({data:{id,type,value}})=>{
   try{
     let result;
-    if(type==='sample'){const response=await fetch('/api/sample');if(!response.ok)throw Error('Sample HTTP '+response.status);result=sample(await response.json());}
+    if(type==='sample'){const response=await fetch(value || '/api/sample');if(!response.ok)throw Error('Sample HTTP '+response.status);result=sample(await response.json());}
     else if(type==='cloud')result=cloud(value);else if(type==='roads'){roads=value;result=true;}else if(type==='clip')result=clip(value);else throw Error('Unknown analysis task');
     self.postMessage({id,value:result},result?.bitmap?[result.bitmap]:[]);
   }catch(error){self.postMessage({id,error:error.message});}

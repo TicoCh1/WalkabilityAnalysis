@@ -133,7 +133,8 @@ class MapScene {
   analysis(method,enabled,opacity,bounds){
     const id='atlas-analysis-'+method;
     if(!this.sources.has(id)){
-      this.source(id,{type:'raster',tiles:[`atlas://${location.origin}/tiles/${method}/{z}/{x}/{y}.png?v=3`],tileSize:256,minzoom:9,maxzoom:19,bounds});
+      if(publicBase)this.source(id,{type:'image',url:publicBase+method+'.png',coordinates:config.corners});
+      else this.source(id,{type:'raster',tiles:[`atlas://${location.origin}/tiles/${method}/{z}/{x}/{y}.png?v=3`],tileSize:256,minzoom:9,maxzoom:19,bounds});
       const spec={id,type:'raster',source:id,paint:{'raster-opacity':opacity,'raster-opacity-transition':{duration:0},'raster-fade-duration':0,'raster-resampling':'nearest'},layout:{visibility:'none'}};
       // Analytical rasters are below preview, roads and boundary in every style.
       const current=[...this.layers.values()];this.layers.clear();this.layers.set(id,spec);for(const layer of current)this.layers.set(layer.id,layer);
@@ -165,7 +166,7 @@ class MapScene {
   dispose(){cancelAnimationFrame(this.resizeFrame);this.resizeObserver.disconnect();this.styleAbort?.abort();this.transport.dispose();this.engine.remove();maplibregl.removeProtocol('atlas');}
 }
 class AtlasWorker {
-  constructor(){this.worker=new Worker('/analysis-worker.js');this.next=0;this.pending=new Map();this.worker.onmessage=({data})=>{const task=this.pending.get(data.id);if(!task)return;this.pending.delete(data.id);data.error?task.reject(Error(data.error)):task.resolve(data.value);};this.worker.onerror=event=>{for(const task of this.pending.values())task.reject(Error(event.message));this.pending.clear();};}
+  constructor(path='./analysis-worker.js'){this.worker=new Worker(path);this.next=0;this.pending=new Map();this.worker.onmessage=({data})=>{const task=this.pending.get(data.id);if(!task)return;this.pending.delete(data.id);data.error?task.reject(Error(data.error)):task.resolve(data.value);};this.worker.onerror=event=>{for(const task of this.pending.values())task.reject(Error(event.message));this.pending.clear();};}
   call(type,value){return new Promise((resolve,reject)=>{const id=++this.next;this.pending.set(id,{resolve,reject});this.worker.postMessage({id,type,value});});}
   dispose(){this.worker.terminate();for(const task of this.pending.values())task.reject(new DOMException('Disposed','AbortError'));this.pending.clear();}
 }

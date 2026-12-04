@@ -94,3 +94,31 @@
   #atlas .spaces{grid-template-rows:repeat(2,minmax(170px,1fr))}
 }
 @media(prefers-reduced-motion:reduce){#atlas .sidebar-drawer{transition:none}}
+
+/* Standalone Atlas panels must stay readable over both map styles. */
+#atlas{--surface:#161b22f7;--solid:#161b22;--thumb:#697789}
+body.theme-light #atlas{--surface:#fffffff7;--solid:#fff;--thumb:#8694a2}
+#atlas .glass,#atlas .sidebar-drawer,#atlas .atlas-zoom-host{
+  background:var(--surface);box-shadow:0 4px 20px #0003,inset 0 0 0 1px var(--line)
+}
+#atlas .atlas-zoom-host{border-radius:10px;overflow:hidden}
+#atlas .atlas-zoom-host button{display:block;width:36px;height:36px;font-size:19px}
+#atlas select{color:var(--text);background-color:var(--solid);border:1px solid var(--line);border-radius:7px;padding-inline:8px}
+#atlas option{background:var(--solid);color:var(--text)}
+#atlas .panel-scroll,#atlas .floating-widget,#atlas .spaces{scrollbar-width:thin;scrollbar-color:var(--thumb) transparent}
+#atlas .tool:hover,#atlas .sidebar-rail:hover{background:var(--solid);outline:1px solid var(--thumb)}
+@media(max-width:700px){
+  #atlas .widget-tools{flex-direction:row}
+  #atlas .floating-widget{overflow:auto}
+  #atlas .spaces-widget,#atlas .signature-widget{top:calc(var(--toolbar-clearance) + 54px)!important;left:10px!important;max-height:calc(100dvh - var(--toolbar-clearance) - 128px)}
+  #atlas:has(.floating-widget:not([hidden])) .reach-widget{visibility:hidden}
+}
+
+#atlas .manifold-observed-label{position:absolute;pointer-events:none;font:10px/1.4 monospace;padding:1px 4px;background:var(--surface);border-radius:4px}
+#atlas .panel-scroll::-webkit-scrollbar,#atlas .spaces::-webkit-scrollbar{width:8px}
+#atlas .panel-scroll::-webkit-scrollbar-thumb,#atlas .spaces::-webkit-scrollbar-thumb{background:var(--thumb);border-radius:8px}
+#atlas #observation-pin{pointer-events:auto}
+
+#edge-zoom-host{position:absolute;top:var(--toolbar-clearance);left:20px;z-index:590}
+#atlas .observation-reticle path{filter:drop-shadow(0 0 1px #000)}
+@media(max-width:700px){#edge-zoom-host{left:10px}}

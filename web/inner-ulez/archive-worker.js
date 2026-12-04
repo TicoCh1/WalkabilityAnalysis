@@ -1,0 +1,171 @@
+"use strict";
+// Static London archive. Each query needs one origin packet and at most two field packets.
+let base, cfg, mask, freq, index, init;
+const byCell=new Map(), byId=new Map(), cache=new Map();
+const starts=new Uint16Array(257*256), symbols=new Uint8Array(257*32768);
+async function read(path) {
+  const r=await fetch(base+path);
+  if(!r.ok) throw Error(path+' HTTP '+r.status);
+  if(!path.endsWith('.gz'))return r.arrayBuffer();
+  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+function cached(key,load) {
+  if(cache.has(key))return cache.get(key);
+  const p=load().catch(e=>{cache.delete(key);throw e;});
+  cache.set(key,p);
+  if(cache.size>32)cache.delete(cache.keys().next().value);
+  return p;
+}
+function packet(path){return cached(path,async()=>JSON.parse(new TextDecoder().decode(await read(path+'.gz'))));}
+async function open(options){
+  base=options.base;cfg=options.config;
+  const files=await Promise.all(['mask.gz','model.bin','index.gz'].map(read));
+  mask=new Uint8Array(files[0]);freq=new Uint16Array(files[1]);index=new Uint32Array(files[2]);
+  for(let c=0;c<=256;c++){
+    let pos=0;
+    for(let s=0;s<256;s++){
+      const i=c*256+s;starts[i]=pos;
+      symbols.fill(s,c*32768+pos,c*32768+pos+freq[i]);pos+=freq[i];
+    }
+    if(pos!==32768)throw Error('Invalid frequency table');
+  }
+  for(let i=0;i<index.length;i+=2){byId.set(index[i],i/2);byCell.set(index[i+1],i/2);}
+  if(byId.size!==cfg.population)throw Error('Incomplete origin index');
+}
+function cell(x,y){return (y-cfg.grid.lo[1])*cfg.width+x-cfg.grid.lo[0];}
+function road(x,y){const k=cell(x,y);return (mask[k>>3]>>(k&7))&1;}
+function ll(x,y){
+  const g=cfg.grid,u=(x-g.lo[0])/g.step,v=(y-g.lo[1])/g.step;
+  const i=Math.max(0,Math.min(g.n-2,Math.floor(u))),j=Math.max(0,Math.min(g.ll.length/g.n-2,Math.floor(v)));
+  const k=j*g.n+i,a=u-i,b=v-j;
+  return [0,1].map(d=>(1-b)*((1-a)*g.ll[k][d]+a*g.ll[k+1][d])+b*((1-a)*g.ll[k+g.n][d]+a*g.ll[k+g.n+1][d]));
+}
+function xy(lon,lat){
+  let [x,y]=cfg.grid.lo;
+  for(let n=0;n<4;n++){
+    const [u,v]=ll(x,y),[a,b]=ll(x+1,y),[c,d]=ll(x,y+1);
+    const det=(a-u)*(d-v)-(c-u)*(b-v);
+    x+=((lon-u)*(d-v)-(lat-v)*(c-u))/det;
+    y+=((lat-v)*(a-u)-(lon-u)*(b-v))/det;
+  }
+  return [x,y];
+}
+function inside(x,y){
+  const g=cfg.boundary;
+  return (g.type==='Polygon'?[g.coordinates]:g.coordinates).some(poly=>{
+    let hit=false;
+    for(const ring of poly)for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [a,b]=ring[i],[c,d]=ring[j];
+      if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)hit=!hit;
+    }
+    return hit;
+  });
+}
+async function point(i){return (await packet('points/'+Math.floor(i/512)))[i%512];}
+async function locate(q){
+  if(q.id!==undefined)return byId.get(+q.id);
+  const lon=+q.lon,lat=+q.lat;
+  if(!inside(lon,lat))return;
+  const [x,y]=xy(lon,lat),u=Math.floor(x),v=Math.floor(y);
+  const prev=byId.get(+q.previous);
+  if(prev!==undefined){
+    const k=index[2*prev+1],a=k%cfg.width+cfg.grid.lo[0],b=Math.floor(k/cfg.width)+cfg.grid.lo[1];
+    if(Math.abs(x-a-.5)<=.8&&Math.abs(y-b-.5)<=.8)return prev;
+  }
+  const direct=byCell.get(cell(u,v));
+  if(direct!==undefined)return direct;
+  const candidates=[];
+  for(let j=v-10;j<=v+10;j++)for(let i=u-10;i<=u+10;i++){
+    const k=byCell.get(cell(i,j));if(k!==undefined)candidates.push(k);
+  }
+  const rows=await Promise.all(candidates.map(point));
+  let best,dist=100;
+  rows.forEach(([a,b],i)=>{const d=Math.hypot(a-10*x,b-10*y);if(d<=dist){best=candidates[i];dist=d;}});
+  return best;
+}
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function predict(r){
+  const {r_m:x,values:y}=cfg.curve;
+  if(r<=x[0])return y[0];
+  let l=0,h=x.length-1;
+  if(r>=x[h])return y[h];
+  while(h-l>1){const m=(l+h)>>1;if(x[m]>r)h=m;else l=m;}
+  return y[l]+(y[h]-y[l])*(r-x[l])/(x[h]-x[l]);
+}
+function field(chunk,id){return cached('grid'+id,async()=>{
+  const [left,bottom,east,north,n,extra,stream]=(await packet('fields/'+chunk))[id];
+  const raw=bytes(stream),esc=new Uint32Array(bytes(extra).buffer);
+  let state=new DataView(raw.buffer).getUint32(0,true),pos=4,c=256,count=0;
+  const codes=new Uint8Array(90000).fill(255);
+  // The entropy stream traverses 16-cell blocks. Escapes follow normal row order.
+  for(let by=0;by<300;by+=16)for(let bx=0;bx<300;bx+=16)
+    for(let y=by;y<Math.min(300,by+16);y++)for(let x=bx;x<Math.min(300,bx+16);x++){
+      if(!road(left+x,bottom+y))continue;
+      const slot=state&32767,s=symbols[c*32768+slot],i=c*256+s;
+      state=freq[i]*Math.floor(state/32768)+slot-starts[i];
+      while(state<8388608){if(pos>=raw.length)throw Error('Truncated field');state=state*256+raw[pos++];}
+      codes[y*300+x]=s;c=s;count++;
+    }
+  if(count!==n||pos!==raw.length||state!==8388608)throw Error('Invalid field');
+  const times=new Float64Array(90000).fill(Infinity);
+  let e=0;
+  for(let i=0;i<codes.length;i++){
+    const s=codes[i];if(s===255)continue;
+    const r=Math.hypot((left+i%300+.5)*10-east,(bottom+Math.floor(i/300)+.5)*10-north);
+    times[i]=s===254?esc[e++]:Math.max(0,predict(r)+cfg.levels[s]);
+  }
+  if(e!==esc.length)throw Error('Invalid escape count');
+  return {left,bottom,times};
+});}
+function signature(origin,cx,cy,x0,y0,w,h,times){
+  const start=performance.now(),bins=Array.from({length:48},()=>[0,0,0,0]);
+  for(let y=-120;y<120;y++)for(let x=-120;x<120;x++){
+    const r=Math.hypot(x+.5,y+.5);if(r>=120)continue;
+    // Preserve the reference operation order for cells on sector boundaries.
+    const angle=Math.atan2(y+.5,x+.5)+Math.PI/12;
+    const s=Math.floor((angle<0?angle+2*Math.PI:angle)*12/(2*Math.PI))%12;
+    const b=bins[Math.floor(r/30)*12+s];b[0]++;
+    const i=x+cx-x0,j=y+cy-y0;if(i<0||j<0||i>=w||j>=h)continue;
+    b[1]++;if(!road(x+cx,y+cy))continue;
+    b[2]++;const t=times[j*w+i];if(t>=0)b[3]+=Math.exp(-t/600);
+  }
+  const rings=f=>Array.from({length:4},(_,i)=>bins.slice(i*12,i*12+12).map(f));
+  const polar=[rings(b=>b[3]/(b[2]||1)),rings(b=>b[2]/(b[1]||1))],modes=[0,1,2,3,4,5,6];
+  const spectrum=polar.map(channel=>channel.map(row=>modes.map(k=>{
+    let re=0,im=0;row.forEach((v,j)=>{const a=k*j*Math.PI/6;re+=v*Math.cos(a);im+=v*Math.sin(a);});
+    return Math.hypot(re,im)/12;
+  })));
+  const sum=k=>bins.reduce((a,b)=>a+b[k],0);
+  return {origin,approximate:true,rings:4,sectors:12,ring_m:300,modes,polar,spectrum,
+    channels:['Walking affinity exp(-t / 600 s)','Road area fraction'],coverage:sum(1)/sum(0),
+    sector_coverage:rings(b=>b[1]/b[0]),compute_ms:performance.now()-start};
+}
+async function preview(q){
+  const start=performance.now(),i=await locate(q);
+  if(i===undefined)return {found:false,message:'Choose a road within the Inner ULEZ boundary.'};
+  const origin=index[2*i],[east,north,[x,y],[u,v],refs,fix,embeddings]=await point(i);
+  const w=u-x,h=v-y,values=new Float32Array(w*h).fill(-1);
+  const put=(i,t)=>{if(Number.isFinite(t)&&(values[i]<0||t<values[i]))values[i]=t;};
+  await Promise.all(refs.map(async([chunk,k,delay])=>{
+    const f=await field(chunk,k);
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++)put(j*w+i,f.times[(y+j-f.bottom)*300+x+i-f.left]+delay);
+  }));
+  for(let k=0;k<fix.length;k+=3){
+    const i=fix[k]-x,j=fix[k+1]-y;if(i>=0&&j>=0&&i<w&&j<h)put(j*w+i,fix[k+2]);
+  }
+  const mesh=[];
+  for(let j=0;j<=8;j++)for(let i=0;i<=8;i++){
+    const [lon,lat]=ll(x+w*i/8,y+h*j/8);
+    mesh.push([(lon+180)*256/360,128*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)]);
+  }
+  return {found:true,origin,embeddings,values,shape:[h,w],mesh,mesh_side:8,snapped:ll(east/10,north/10).reverse(),
+    preview_projection:signature(origin,Math.floor(east/10),Math.floor(north/10),x,y,w,h,values),
+    decode_ms:Math.round(performance.now()-start)};
+}
+self.onmessage=async({data:{id,value}})=>{
+  try{
+    init??=open(value).catch(e=>{init=null;throw e;});await init;
+    const result=await preview(value.query);
+    self.postMessage({id,value:result},result.found?[result.values.buffer]:[]);
+  }catch(e){self.postMessage({id,error:e.message});}
+};

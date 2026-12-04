@@ -28,3 +28,16 @@ The default feature uses a 1,200 m radius, 24 rings and 72 angular sectors. The 
 The Shanghai workflow also supports a numerical terrain branch. GeoTIFF export records height, normals and valid cells. These fields represent relative walking accessibility.
 
 See [incremental cache updates](docs/incremental-cache.md) and the numerical validation records in the docs directory.
+
+## London Atlas on GitHub Pages
+
+The browser edition reads a versioned London snapshot and reconstructs the 10 m walking fields in a Web Worker. Drag the pin to select a road origin. Enable dimensional analysis to compare four saved maps and rotate their shared 20,000-point sample. The polar preview uses four rings and twelve sectors. Exact road intervals, GeoJSON export and the full border-corrected signature require the local service.
+
+With the registered London inputs available, run the following commands from the research environment. The comparison also requires Node.js 22 or later.
+
+    python tools/export_atlas.py outputs/public-london-v1
+    python tests/check_public_atlas.py outputs/public-london-v1
+
+Serve the resulting directory over HTTPS with cross-origin reads enabled for the Pages origin. Return the gzip packets as binary objects without an HTTP content encoding. The browser decompresses them. Use a new URL prefix for each replacement snapshot.
+
+Set the repository Actions variable `ATLAS_DATA_URL` to the snapshot directory URL. Select GitHub Actions as the Pages source and run London Atlas Pages on main. Only the browser files selected by `tools/build_pages.py` enter the Pages artifact. The same script accepts an empty destination path that does not yet exist and a data URL for local testing.

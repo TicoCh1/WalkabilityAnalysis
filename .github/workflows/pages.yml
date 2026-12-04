@@ -1,0 +1,46 @@
+name: London Atlas Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'tools/build_pages.py'
+      - '.github/workflows/pages.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: london-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && vars.ATLAS_DATA_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Assemble the London site
+        env:
+          DATA_URL: ${{ vars.ATLAS_DATA_URL }}
+        run: |
+          python3 tools/build_pages.py site "$DATA_URL"
+          curl --fail --silent --show-error "${DATA_URL%/}/config.json" | python3 -c 'import json,sys; assert json.load(sys.stdin)["population"] > 0'
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
