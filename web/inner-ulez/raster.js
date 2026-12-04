@@ -72,7 +72,11 @@ class DragLayer {
     this.map.getCanvas().after(canvas);
     this.ctx=canvas.getContext('2d');
     this.image=this.ctx.createImageData(300,300);
-    this.colors=MAGMA.map(c=>parseInt(c.slice(1),16));
+    // Pack the palette using the same native byte order as the image buffer.
+    this.pixels=new Uint32Array(this.image.data.buffer);
+    const rgba=new Uint8Array(256*4);
+    MAGMA.forEach((c,i)=>rgba.set([parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5),16),255],4*i));
+    this.colors=new Uint32Array(rgba.buffer);
     this.map.on('move',()=>this.position());
     this.map.on('resize',()=>this.position());
   }
@@ -84,13 +88,12 @@ class DragLayer {
   hide(){this.data=null;this.canvas.hidden=true;}
   show(data,limit,opacity){
     this.data=data;
-    const out=this.image.data;
+    const out=this.pixels;
     let count=0;
     for(let y=0;y<300;y++)for(let x=0;x<300;x++){
-      const t=data.values[y*300+x],p=4*((299-y)*300+x);
-      if(t<0||t>limit){out[p+3]=0;continue;}
-      const rgb=this.colors[Math.round(28+227*(1-t/limit))];
-      out[p]=rgb>>>16;out[p+1]=(rgb>>>8)&255;out[p+2]=rgb&255;out[p+3]=255;count++;
+      const t=data.values[y*300+x],p=(299-y)*300+x;
+      if(t<0||t>limit){out[p]=0;continue;}
+      out[p]=this.colors[Math.round(28+227*(1-t/limit))];count++;
     }
     this.ctx.putImageData(this.image,0,0);
     this.canvas.style.opacity=String(opacity);

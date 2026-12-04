@@ -14,6 +14,11 @@ def browser_page(page, base):
     ui = base + 'atlas-ui-v1/'
     extra = (f'<link rel="stylesheet" href="{ui}ui.css">'
              f'<link rel="stylesheet" href="{ui}form-layout.css">'
+             '<style>'
+             '#atlas.pin-moving .glass-blur-layer{backdrop-filter:none!important;'
+             '-webkit-backdrop-filter:none!important;background:rgba(12,12,12,.72)}'
+             'body.theme-light #atlas.pin-moving .glass-blur-layer{background:rgba(250,250,250,.76)}'
+             '</style>'
              f'<link rel="author" href="{ui}credits.txt">'
              f'<meta name="atlas-data" content="{base}">')
     # Keep the Python service template usable with its own local controls.
@@ -21,7 +26,8 @@ def browser_page(page, base):
         ('href="./style.css"', f'href="{ui}style.css"'),
         ('href="./semantic-layout.css"', f'href="{ui}semantic-layout.css"'),
         ('src="./controls.js"', f'src="{ui}ui.js"'),
-        ('./app.js?v=3', './app.js?v=4'),
+        ('./app.js?v=3', './app.js?v=5'),
+        ('./raster.js?v=3', './raster.js?v=5'),
         ('</head>', extra + '</head>'),
         ('Release for roads and full detail', 'Release for full detail'),
         ('10 m cache preview', '10 m preview'),

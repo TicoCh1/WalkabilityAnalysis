@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const publicBase=document.querySelector('meta[name="atlas-data"]')?.content;
-const archive=publicBase?new AtlasWorker('./archive-worker.js?v=4'):null;
+const archive=publicBase?new AtlasWorker('./archive-worker.js?v=5'):null;
 const map=new MapScene('map');
 Glass.setup();
 const zoomElement=document.createElement('div');zoomElement.className='atlas-zoom-host';
@@ -201,7 +201,9 @@ function previewAt(ll){
   if(!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});
 }
 async function drainPreview(){
-  if(activePreviews.size>=(networkReady?1:archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
+  // Let the worker start the next route while the browser paints the previous one.
+  // Keep only the newest pointer position beyond these two outstanding requests.
+  if(activePreviews.size>=(archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
   const params=previewPending;previewPending=null;params.previous=dragResult?.origin??-1;
   if(networkReady){params.live=1;if(!$('signature-widget').hidden)params.signature=1;}
   const thisEpoch=previewEpoch,sequence=++sentPreview,controller=new AbortController();
@@ -281,8 +283,15 @@ async function drawVectors(){
     vectorCount=clipped.count;vectorPaintOrigin=data.origin;updateRasterVisibility();updateReachSummary();if(raster.hidden)Glass.text($('visible-count'),vectorCount.toLocaleString()+' segments');
   }catch(error){if(error.name!=='AbortError'&&generation===roadDrawGeneration)Glass.text($('vector-status'),'Road rendering failed: '+error.message);}
 }
+// Avoid resampling the moving raster through every translucent panel each frame.
+let materialTimer=0;
+function restoreMaterial(){
+  clearTimeout(materialTimer);materialTimer=0;
+  $('atlas').classList.remove('pin-moving');
+}
 function finishPinDrag(cancel=false){
   if(!pinDrag)return;const drag=pinDrag;pinDrag=null;
+  restoreMaterial();
   if(pinHandle.hasPointerCapture(drag.pointerId))pinHandle.releasePointerCapture(drag.pointerId);
   if(drag.mapDragging)map.dragging.enable();if(drag.touchZoom)map.touchZoom.enable();
   pinHandle.classList.remove('dragging');stopPreview();
@@ -306,6 +315,10 @@ pinHandle.onpointermove=e=>{
     pinDrag.active=true;epoch++;settleAbort?.abort();detailAbort?.abort();settling=false;stopPreview();vectors.remove();
     $('download').disabled=true;Glass.text($('mode'),'DRAGGING PIN');drawSignature();
     updateRasterVisibility();updateReachSummary();
+  }
+  if(archive){
+    if(!materialTimer)$('atlas').classList.add('pin-moving');
+    clearTimeout(materialTimer);materialTimer=setTimeout(restoreMaterial,150);
   }
   const ll=map.containerPointToLatLng(p.add(pinDrag.offset));source.setLatLng(ll);previewAt(ll);
 };

@@ -227,22 +227,31 @@ function field(chunk,id){return cached('grid'+id,async()=>{
   return {left,bottom,times};
 });}
 // Ring and sector membership is independent of the selected origin.
-const sectors=new Int8Array(240*240).fill(-1);
+// Group contiguous cells so clipping and sector lookup run once per span.
+const spans=[],areas=new Uint32Array(48);
 for(let y=-120;y<120;y++)for(let x=-120;x<120;x++){
   const r=Math.hypot(x+.5,y+.5);if(r>=120)continue;
   // Preserve the reference operation order for cells on sector boundaries.
   const angle=Math.atan2(y+.5,x+.5)+Math.PI/12;
   const s=Math.floor((angle<0?angle+2*Math.PI:angle)*12/(2*Math.PI))%12;
-  sectors[(y+120)*240+x+120]=Math.floor(r/30)*12+s;
+  const sector=Math.floor(r/30)*12+s,last=spans[spans.length-1];
+  areas[sector]++;
+  if(last&&last.y===y&&last.end===x&&last.sector===sector)last.end++;
+  else spans.push({y,start:x,end:x+1,sector});
 }
 function signature(origin,cx,cy,x0,y0,w,h,times){
-  const start=performance.now(),bins=Array.from({length:48},()=>[0,0,0,0]);
-  for(let y=-120;y<120;y++)for(let x=-120;x<120;x++){
-    const sector=sectors[(y+120)*240+x+120];if(sector<0)continue;
-    const b=bins[sector];b[0]++;
-    const i=x+cx-x0,j=y+cy-y0;if(i<0||j<0||i>=w||j>=h)continue;
-    b[1]++;if(!road(x+cx,y+cy))continue;
-    b[2]++;const t=times[j*w+i];if(t>=0)b[3]+=Math.exp(-t/600);
+  const start=performance.now(),bins=Array.from(areas,n=>[n,0,0,0]);
+  const dx=cx-x0,dy=cy-y0,centre=cell(cx,cy);
+  for(const span of spans){
+    const j=span.y+dy;if(j<0||j>=h)continue;
+    const lo=Math.max(span.start,-dx),hi=Math.min(span.end,w-dx);
+    if(lo>=hi)continue;
+    const b=bins[span.sector],row=j*w+dx,offset=centre+span.y*cfg.width;
+    b[1]+=hi-lo;
+    for(let x=lo;x<hi;x++){
+      const k=offset+x;if(!(mask[k>>3]&(1<<(k&7))))continue;
+      b[2]++;const t=times[row+x];if(t>=0)b[3]+=Math.exp(-t/600);
+    }
   }
   const rings=f=>Array.from({length:4},(_,i)=>bins.slice(i*12,i*12+12).map(f));
   const polar=[rings(b=>b[3]/(b[2]||1)),rings(b=>b[2]/(b[1]||1))],modes=[0,1,2,3,4,5,6];
