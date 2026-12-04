@@ -14,6 +14,17 @@ const Glass = (() => {
     const toggle = document.getElementById("dark-mode");
     toggle.addEventListener("change", () => theme(toggle.checked));
     theme(toggle.checked);
+    for (const id of ["opacity", "map-opacity"]) {
+      const slider = document.getElementById(id);
+      const row = slider.closest(".control-line");
+      const value = document.createElement("output");
+      value.htmlFor.add(id);
+      row.append(value);
+      row.after(slider);
+      const update = () => { value.value = slider.value + " %"; };
+      slider.addEventListener("input", update);
+      update();
+    }
   }
 
   function controls(open) {
