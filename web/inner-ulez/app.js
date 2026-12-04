@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const publicBase=document.querySelector('meta[name="atlas-data"]')?.content;
-const archive=publicBase?new AtlasWorker('./archive-worker.js'):null;
+const archive=publicBase?new AtlasWorker('./archive-worker.js?v=2'):null;
 const map=new MapScene('map');
 Glass.setup();
 const zoomElement=document.createElement('div');zoomElement.className='atlas-zoom-host';
@@ -42,20 +42,24 @@ function positionPin(){
   pinHandle.style.left='50%';pinHandle.style.top='50%';
 }
 source.on('move',positionPin);map.on('move zoom resize',positionPin);positionPin();
-let config,result=null,pinned=false,ready=false,previewAbort=null,detailAbort=null,epoch=0,vectorData=null,projection=null,methodLayer=null,boundary;
+let config,result=null,pinned=false,ready=false,detailAbort=null,epoch=0,vectorData=null,projection=null,methodLayer=null,boundary;
 let settleAbort=null,dragResult=null,previewEpoch=0,vectorCount=0,pinDrag=null,settling=false;
-let previewBusy=false,previewPending=null,previewFrame=null,samplePromise=null,controlsPinned=false,controlsDismissed=false,controlsHovered=false,controlsFocused=false,controlsResizing=false;
+const activePreviews=new Set();
+let sentPreview=0,paintedPreview=0,previewPending=null,previewFrame=null,samplePromise=null,controlsPinned=false,controlsDismissed=false,controlsHovered=false,controlsFocused=false,controlsResizing=false;
 const vectors=map.roads(),spaces=new Map();
 let roadDrawGeneration=0,roadsInWorker=null,vectorPaintOrigin=null,preparedRoads=null,roadPaintAbort=null;
-let sample=null,yaw=-.55,pitch=.3,dirty=true;
+let sample=null,yaw=-.55,pitch=.3,spacesFrame=0;
 const decode=(s,Type)=>{const raw=atob(s),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return new Type(bytes.buffer);};
 function timeLimit(){return Number($('minutes').value)*60;}
 async function getJSON(url,signal){const response=await fetch(url,{signal});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
 const previewClientCache=new Map(),previewDecoder=new TextDecoder();
+let archiveReady;
 async function getPreview(params,signal){
   if(archive){
     signal.throwIfAborted();
-    const data=await archive.call('preview',{base:publicBase,config,query:Object.fromEntries(params)});
+    archiveReady??=archive.call('open',{base:publicBase,config}).catch(error=>{archiveReady=null;throw error;});
+    await archiveReady;signal.throwIfAborted();
+    const data=await archive.call('preview',{query:Object.fromEntries(params)});
     signal.throwIfAborted();
     return data;
   }
@@ -80,7 +84,7 @@ function setMethod(){
   const layer=map.analysis($('method').value,enabled,Number($('map-opacity').value)/100,[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]);
   methodLayer=enabled?layer:null;
 }
-function setBasemap(){const light=$('basemap').value==='positron';Glass.theme(!light);map.basemap($('basemap').value);dirty=true;}
+function setBasemap(){const light=$('basemap').value==='positron';Glass.theme(!light);map.basemap($('basemap').value);scheduleSpaces();}
 function updateRasterVisibility(){raster.setVisible($('show-preview').checked&&(!!pinDrag?.active||settling||vectorPaintOrigin!==result?.origin));}
 function updateReachSummary(){
   const cacheVisible=!raster.hidden&&raster.data;
@@ -105,7 +109,7 @@ function renderPreview(data,settled=false){
   if(settled){result=data;source.setLatLng(data.snapped);}else dragResult=data;
   updateRasterVisibility();raster.set(data);$('selection-stats').hidden=false;updateReachSummary();
   if(!$('signature-widget').hidden)drawSignature();
-  dirty=true;
+  scheduleSpaces();
 }
 function invalidateDetails(){
   detailAbort?.abort();roadDrawGeneration++;roadPaintAbort?.abort();vectorPaintOrigin=null;vectorCount=0;vectorData=null;projection=null;vectors.clearLayers();$('download').disabled=true;Glass.text($('length'),'—');
@@ -127,33 +131,35 @@ async function selectAt(params,openSignature=true){
     closeControls();if(openSignature&&(!publicBase||innerWidth>700))openWidget('signature');loadDetails(data.origin,thisEpoch);
   }catch(error){if(error.name!=='AbortError'&&thisEpoch===epoch)restorePin(error.message);}
 }
-// One active cache read and one latest drag position. Continuous movement
-// never resets an idle timer or cancels every response before it can be painted.
+// Overlap two remote reads so a slow packet cannot block every later drag.
+// Keep only the latest queued position and never paint an older response.
 function previewAt(ll){
   if(!pinDrag?.active||!$('show-preview').checked)return;
   previewPending={lat:ll.lat,lon:ll.lng};
   if(!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});
 }
 async function drainPreview(){
-  if(previewBusy||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
-  const params=previewPending;previewPending=null;params.previous=dragResult?.origin??-1;previewBusy=true;
-  const thisEpoch=previewEpoch,controller=previewAbort=new AbortController();
+  if(activePreviews.size>=(archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
+  const params=previewPending;previewPending=null;params.previous=dragResult?.origin??-1;
+  const thisEpoch=previewEpoch,sequence=++sentPreview,controller=new AbortController();
+  activePreviews.add(controller);
   try{
     const started=performance.now(),data=await getPreview(new URLSearchParams(params),controller.signal);
-    if(thisEpoch!==previewEpoch||!pinDrag?.active)return;
+    if(thisEpoch!==previewEpoch||!pinDrag?.active||sequence<paintedPreview)return;
+    paintedPreview=sequence;
     data.response_ms=performance.now()-started;
-    if(data.found)renderPreview(data);
+    if(data.found){if(data.origin!==dragResult?.origin)renderPreview(data);}
     else{dragResult=null;raster.setVisible(false);drawSignature();Glass.text($('status'),data.message+' Release to return to the previous pin.');}
-  }catch(error){if(error.name!=='AbortError'&&thisEpoch===previewEpoch)Glass.text($('status'),error.message);}
-  finally{previewBusy=false;if(previewPending&&pinDrag?.active&&!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});}
+  }catch(error){if(error.name!=='AbortError'&&thisEpoch===previewEpoch&&sequence>=paintedPreview)Glass.text($('status'),error.message);}
+  finally{activePreviews.delete(controller);if(previewPending&&pinDrag?.active&&!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});}
 }
 function stopPreview(){
-  previewEpoch++;previewAbort?.abort();previewPending=null;dragResult=null;
+  previewEpoch++;for(const task of activePreviews)task.abort();activePreviews.clear();previewPending=null;dragResult=null;
   if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=null;}
 }
 function restorePin(message){
   settling=false;stopPreview();source.setLatLng(result?.snapped??[51.5166,-.1302]);
-  vectors.addTo(map);if(result)raster.set(result);updateRasterVisibility();drawVectors();updateReachSummary();drawSignature();dirty=true;
+  vectors.addTo(map);if(result)raster.set(result);updateRasterVisibility();drawVectors();updateReachSummary();drawSignature();scheduleSpaces();
   if(projection)Glass.text($('projection-status'),'Exact · hover to inspect');
   $('download').disabled=!vectorData;Glass.text($('mode'),vectorData?'PINNED ROADS':'PIN READY');
   if(result&&(!vectorData||!projection))loadDetails(result.origin,epoch);
@@ -302,7 +308,7 @@ async function openWidget(name){
   if(name==='spaces'&&!$('analysis-enabled').checked)return;
   if(innerWidth<=700)closeWidget(name==='spaces'?'signature':'spaces');
   const panel=$(name+'-widget'),wasOpen=!panel.hidden;panel.hidden=false;document.querySelectorAll('.floating-widget').forEach(el=>el.classList.toggle('active-widget',el===panel));
-  dirty=true;
+  scheduleSpaces();
   $(name+'-toggle').setAttribute('aria-expanded','true');
   if(name==='signature'){
     drawSignature();
@@ -319,7 +325,7 @@ async function openWidget(name){
     if(!samplePromise)samplePromise=analysisWorker.call('sample',publicBase?publicBase+'sample.json':null).then(data=>{$('spaces').textContent='';setupSpaces(data);}).catch(error=>{$('spaces').textContent=error.message;samplePromise=null;});
     await samplePromise;
   }
-  dirty=true;
+  scheduleSpaces();
 }
 for(const name of ['spaces','signature']){
   $(name+'-toggle').onclick=()=>{$(name+'-widget').hidden?openWidget(name):closeWidget(name);};
@@ -351,16 +357,16 @@ function makeDraggable(panel){
     if(e.target!==handle||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
     e.preventDefault();const rect=panel.getBoundingClientRect(),step=e.shiftKey?40:10;panel.dataset.moved='true';
     panel.style.left=rect.left+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0)+'px';
-    panel.style.top=rect.top+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0)+'px';clampWidget(panel);dirty=true;
+    panel.style.top=rect.top+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0)+'px';clampWidget(panel);scheduleSpaces();
   };
   handle.onpointerdown=e=>{
     if(e.button!==0||e.target.closest('button,select,input'))return;
     const rect=panel.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,left:rect.left,top:rect.top};panel.dataset.moved='true';handle.setPointerCapture(e.pointerId);
     document.querySelectorAll('.floating-widget').forEach(el=>el.classList.toggle('active-widget',el===panel));
-    dirty=true;
+    scheduleSpaces();
   };
   handle.onpointermove=e=>{
-    if(!drag)return;panel.style.left=drag.left+e.clientX-drag.x+'px';panel.style.top=drag.top+e.clientY-drag.y+'px';panel.style.right='auto';panel.style.bottom='auto';clampWidget(panel);dirty=true;
+    if(!drag)return;panel.style.left=drag.left+e.clientX-drag.x+'px';panel.style.top=drag.top+e.clientY-drag.y+'px';panel.style.right='auto';panel.style.bottom='auto';clampWidget(panel);scheduleSpaces();
   };
   handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=()=>{drag=null;};
 }
@@ -379,19 +385,20 @@ function setupSpaces(data){
     const space={centre,scale,canvas,label,reticleHost,reticle:reticleHost.querySelector('.observation-reticle')};spaces.set(method.id,space);box.classList.toggle('map-manifold',method.id===$('method').value);
     let drag=null;
     canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,moved:0};canvas.setPointerCapture(e.pointerId);};
-    canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;yaw+=dx*.008;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.008));drag.moved+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;dirty=true;};
+    canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;yaw+=dx*.008;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.008));drag.moved+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;scheduleSpaces();};
     canvas.onpointerup=()=>{drag=null;};
     canvas.onpointercancel=()=>{drag=null;};
-    canvas.onkeydown=e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();yaw+=(e.key==='ArrowLeft'?-.1:e.key==='ArrowRight'?.1:0);pitch+=(e.key==='ArrowUp'?-.1:e.key==='ArrowDown'?.1:0);dirty=true;}};
+    canvas.onkeydown=e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();yaw+=(e.key==='ArrowLeft'?-.1:e.key==='ArrowRight'?.1:0);pitch+=(e.key==='ArrowUp'?-.1:e.key==='ArrowDown'?.1:0);scheduleSpaces();}};
   }
-  dirty=true;
+  scheduleSpaces();
 }
 function sized(canvas){const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h};}
 function drawSpaces(){
   const ui=getComputedStyle(document.body),muted=ui.getPropertyValue('--muted'),line=ui.getPropertyValue('--line'),text=ui.getPropertyValue('--text');
   for(const [id,space] of spaces){
-    const {ctx,w,h}=sized(space.canvas);if(!w||!h)continue;
-    const cloudKey=JSON.stringify([yaw,pitch,w,h,space.canvas.width,space.canvas.height,muted,line,text]);
+    const w=space.canvas.clientWidth,h=space.canvas.clientHeight;if(!w||!h)continue;
+    const ratio=Math.min(devicePixelRatio||1,2),width=Math.round(w*ratio),height=Math.round(h*ratio);
+    const cloudKey=JSON.stringify([yaw,pitch,w,h,width,height,muted,line,text]);
     if(space.cloudKey!==cloudKey&&!space.pendingKey){
       space.pendingKey=cloudKey;
       const jobYaw=yaw,jobPitch=pitch;
@@ -399,10 +406,15 @@ function drawSpaces(){
         space.cloud?.close();space.cloud=cloud.bitmap;space.fit=cloud.fit;space.cloudKey=cloudKey;space.pendingKey=null;
         const cy=Math.cos(jobYaw),sy=Math.sin(jobYaw),cp=Math.cos(jobPitch),sp=Math.sin(jobPitch);
         space.project=v=>{const x=v[0]-space.centre[0],y=v[1]-space.centre[1],z=v[2]-space.centre[2];return [w/2+(cy*x+sy*z-cloud.midX)*cloud.fit.scale,h/2-(cp*y+sp*sy*x-sp*cy*z-cloud.midY)*cloud.fit.scale];};
-        dirty=true;
+        scheduleSpaces();
       }).catch(error=>{space.pendingKey=null;Glass.text($('status'),'Manifold rendering failed: '+error.message);});
     }
-    if(space.cloud)ctx.drawImage(space.cloud,0,0,w,h);
+    // Pin moves update the overlay only. Keep the existing point bitmap.
+    if(space.cloud&&(space.painted!==space.cloud||space.canvas.width!==width||space.canvas.height!==height)){
+      const {ctx}=sized(space.canvas);
+      ctx.drawImage(space.cloud,0,0,w,h);
+      space.painted=space.cloud;
+    }
     if(!space.project){space.label.hidden=true;space.reticleHost.hidden=true;continue;}
     // An in-flight resize may temporarily stretch the retained bitmap. Keep
     // its observation overlay on the same scale until the fitted bitmap lands.
@@ -413,8 +425,14 @@ function drawSpaces(){
     if(observed){const p=project(observed.embeddings[id]),size=reticleSize(manifoldPointSize),rect=space.canvas.getBoundingClientRect();space.reticleHost.style.left=rect.left+'px';space.reticleHost.style.top=rect.top+'px';space.reticleHost.style.width=rect.width+'px';space.reticleHost.style.height=rect.height+'px';space.reticle.style.left=p[0]+'px';space.reticle.style.top=p[1]+'px';space.reticle.style.setProperty('--reticle-size',size+'px');space.reticle.dataset.pointSize=String(manifoldPointSize);space.reticle.dataset.reticleSize=String(size);Glass.text(space.label,'#'+observed.origin);space.label.style.left=Math.max(4,Math.min(w-90,p[0]+size/2+4))+'px';space.label.style.top=(Math.max(12,Math.min(h-5,p[1]-size/2-4))-9)+'px';}
   }
 }
-function animate(){if(dirty&&sample&&!$('spaces-widget').hidden){dirty=false;drawSpaces();}requestAnimationFrame(animate);}requestAnimationFrame(animate);
-$('reset').onclick=()=>{yaw=-.55;pitch=.3;dirty=true;};
+function scheduleSpaces(){
+  if(spacesFrame)return;
+  spacesFrame=requestAnimationFrame(()=>{
+    spacesFrame=0;
+    if(sample&&!$('spaces-widget').hidden)drawSpaces();
+  });
+}
+$('reset').onclick=()=>{yaw=-.55;pitch=.3;scheduleSpaces();};
 
 function currentSignature(){
   if(pinDrag?.active)return dragResult?.preview_projection??null;
@@ -458,7 +476,7 @@ function drawSignature(){
 }
 $('channel').onchange=drawSignature;$('dc').onchange=drawSignature;
 function signatureInfo(id,label,details){Glass.text($(id),label);$(id).title=details;}
-document.addEventListener('atlas-theme-change',()=>{dirty=true;drawSignature();});
+document.addEventListener('atlas-theme-change',()=>{scheduleSpaces();drawSignature();});
 $('polar').onmousemove=e=>{
   const data=currentSignature();if(!data)return;
   const c=$('polar'),rect=c.getBoundingClientRect(),dx=e.clientX-rect.left-c.clientWidth/2,dy=c.clientHeight/2-(e.clientY-rect.top),radius=Math.min(c.clientWidth,c.clientHeight)*.42,ring=Math.floor(Math.hypot(dx,dy)/radius*data.rings);if(ring>=data.rings)return;
@@ -472,14 +490,14 @@ $('spectrum').onmousemove=e=>{
   const value=data.spectrum[Number($('channel').value)][ring][mode].toPrecision(3);
   signatureInfo('spectrum-info',`${ring*data.ring_m}–${(ring+1)*data.ring_m} m · k ${mode} · ${value}`,`Radius ${ring*data.ring_m}–${(ring+1)*data.ring_m} m · mode ${mode} · ${mode===0?'DC mean':(360/mode).toFixed(1)+'° angular period'} · amplitude ${value}`);
 };
-const widgetResize=new ResizeObserver(()=>{dirty=true;if(!$('signature-widget').hidden)drawSignature();});
+const widgetResize=new ResizeObserver(()=>{scheduleSpaces();if(!$('signature-widget').hidden)drawSignature();});
 widgetResize.observe($('signature-widget'));widgetResize.observe($('spaces-widget'));
 // MapScene coalesces observer notifications and redraws in the resize frame.
 window.addEventListener('resize',()=>{
   if(innerWidth<=700&&!$('spaces-widget').hidden&&!$('signature-widget').hidden){
     closeWidget($('spaces-widget').classList.contains('active-widget')?'signature':'spaces');
   }
-  dirty=true;drawSignature();if(desktopControls.matches)setControlsWidth(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width')));updateToolbarClearance();for(const name of ['spaces','signature'])clampWidget($(name+'-widget'));});
+  scheduleSpaces();drawSignature();if(desktopControls.matches)setControlsWidth(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width')));updateToolbarClearance();for(const name of ['spaces','signature'])clampWidget($(name+'-widget'));});
 (async()=>{
   try{
     config=await getJSON(publicBase?publicBase+'config.json':'/api/config');Glass.text($('population'),config.population.toLocaleString());Glass.text($('scope'),config.scope);Glass.text($('accuracy'),config.preview_accuracy);Glass.text($('metric-scope'),config.metric_scope);

@@ -7,20 +7,47 @@ function sample(data){
     const a=decode(encoded,Float32Array),rgb=decode(data.colors[id],Uint8Array),mins=[Infinity,Infinity,Infinity],maxs=[-Infinity,-Infinity,-Infinity];
     for(let j=0;j<a.length;j++){const axis=j%3;mins[axis]=Math.min(mins[axis],a[j]);maxs[axis]=Math.max(maxs[axis],a[j]);}
     const centre=mins.map((v,i)=>(v+maxs[i])/2),scale=Math.max(...maxs.map((v,i)=>v-mins[i]))/2||1;
-    views.set(id,{a,centre,scale,points:data.points,colors:Array.from({length:data.points},(_,i)=>`rgb(${rgb[i*3]},${rgb[i*3+1]},${rgb[i*3+2]})`)});metadata.views[id]={centre,scale};
+    views.set(id,{a,centre,scale,points:data.points,rgb,projected:new Float32Array(data.points*2)});metadata.views[id]={centre,scale};
   }return metadata;
 }
 function cloud({method,w,h,ratio,yaw,pitch,muted,line}){
   const space=views.get(method),{a,centre,scale,points}=space;
-  const canvas=new OffscreenCanvas(Math.round(w*ratio),Math.round(h*ratio)),ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);
+  const width=Math.round(w*ratio),height=Math.round(h*ratio);
+  if(space.canvas?.width!==width||space.canvas?.height!==height){
+    space.canvas=new OffscreenCanvas(width,height);
+    space.ctx=space.canvas.getContext('2d',{willReadFrequently:true});
+  }
+  const {canvas,ctx,projected,rgb}=space;
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),rotate=(x,y,z)=>[cy*x+sy*z,cp*y+sp*sy*x-sp*cy*z];
-  const projected=new Float32Array(points*2);let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  for(let i=0;i<points;i++){const v=rotate(a[i*3]-centre[0],a[i*3+1]-centre[1],a[i*3+2]-centre[2]);projected.set(v,i*2);minX=Math.min(minX,v[0]);maxX=Math.max(maxX,v[0]);minY=Math.min(minY,v[1]);maxY=Math.max(maxY,v[1]);}
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(let i=0;i<points;i++){
+    const x=a[3*i]-centre[0],y=a[3*i+1]-centre[1],z=a[3*i+2]-centre[2];
+    const u=cy*x+sy*z,v=cp*y+sp*sy*x-sp*cy*z;
+    projected[2*i]=u;projected[2*i+1]=v;
+    minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,v);maxY=Math.max(maxY,v);
+  }
   const padding=Math.min(24,Math.min(w,h)*.12),fitScale=Math.min((w-2*padding)/(maxX-minX||1),(h-2*padding)/(maxY-minY||1)),midX=(minX+maxX)/2,midY=(minY+maxY)/2;
   const screen=(x,y)=>[w/2+(x-midX)*fitScale,h/2-(y-midY)*fitScale],project=v=>screen(...rotate(v[0]-centre[0],v[1]-centre[1],v[2]-centre[2]));
   ctx.strokeStyle=line;ctx.lineWidth=1;const zero=project(centre);
   for(let axis=0;axis<3;axis++){const endpoint=centre.slice();endpoint[axis]+=scale;const p=project(endpoint);ctx.beginPath();ctx.moveTo(...zero);ctx.lineTo(...p);ctx.stroke();ctx.fillStyle=muted;ctx.font='9px sans-serif';ctx.fillText(['X','Y','Z'][axis],p[0]+3,p[1]);}
-  ctx.globalAlpha=.6;for(let i=0;i<points;i++){const p=screen(projected[i*2],projected[i*2+1]);ctx.fillStyle=space.colors[i];ctx.fillRect(p[0],p[1],1.6,1.6);}
+  // Composite the same 1.6 px squares in sample order, including fractional
+  // edge coverage. One pixel upload replaces thousands of canvas state changes.
+  const image=ctx.getImageData(0,0,width,height),pixels=image.data,size=1.6*ratio;
+  for(let i=0;i<points;i++){
+    const x=(w/2+(projected[2*i]-midX)*fitScale)*ratio;
+    const y=(h/2-(projected[2*i+1]-midY)*fitScale)*ratio;
+    for(let j=Math.max(0,Math.floor(y));j<Math.min(height,y+size);j++){
+      const alpha=.6*(Math.min(j+1,y+size)-Math.max(j,y));
+      for(let k=Math.max(0,Math.floor(x));k<Math.min(width,x+size);k++){
+        const src=alpha*(Math.min(k+1,x+size)-Math.max(k,x)),p=4*(j*width+k);
+        const dst=pixels[p+3]*(1-src)/255,total=src+dst;
+        for(let c=0;c<3;c++)pixels[p+c]=(rgb[3*i+c]*src+pixels[p+c]*dst)/total;
+        pixels[p+3]=255*total;
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
   return {bitmap:canvas.transferToImageBitmap(),fit:{width:w,height:h,scale:fitScale,bounds:[minX,minY,maxX,maxY],padding},midX,midY};
 }
 function clip({limit,palette,geojson}){

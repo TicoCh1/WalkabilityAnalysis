@@ -1,7 +1,10 @@
 "use strict";
 // Static London archive. Each query needs one origin packet and at most two field packets.
 let base, cfg, mask, freq, index, init;
-const byCell=new Map(), byId=new Map(), cache=new Map();
+// Zero denotes an empty slot. Dense integer lookups avoid two million Map entries.
+let cells,ids;
+const byCell={get:k=>cells[k]?cells[k]-1:undefined},byId={get:k=>ids[k]?ids[k]-1:undefined};
+const cache=new Map(),recent=new Map();
 const starts=new Uint16Array(257*256), symbols=new Uint8Array(257*32768);
 async function read(path) {
   const r=await fetch(base+path);
@@ -29,8 +32,15 @@ async function open(options){
     }
     if(pos!==32768)throw Error('Invalid frequency table');
   }
-  for(let i=0;i<index.length;i+=2){byId.set(index[i],i/2);byCell.set(index[i+1],i/2);}
-  if(byId.size!==cfg.population)throw Error('Incomplete origin index');
+  if(index.length!==2*cfg.population)throw Error('Incomplete origin index');
+  let maxId=0;
+  for(let i=0;i<index.length;i+=2)maxId=Math.max(maxId,index[i]);
+  cells=new Uint32Array(mask.length*8);ids=new Uint32Array(maxId+1);
+  for(let i=0;i<index.length;i+=2){
+    const id=index[i],k=index[i+1];
+    if(ids[id]||cells[k]||k>=cells.length)throw Error('Invalid origin index');
+    ids[id]=cells[k]=i/2+1;
+  }
 }
 function cell(x,y){return (y-cfg.grid.lo[1])*cfg.width+x-cfg.grid.lo[0];}
 function road(x,y){const k=cell(x,y);return (mask[k>>3]>>(k&7))&1;}
@@ -117,14 +127,20 @@ function field(chunk,id){return cached('grid'+id,async()=>{
   if(e!==esc.length)throw Error('Invalid escape count');
   return {left,bottom,times};
 });}
+// Ring and sector membership is independent of the selected origin.
+const sectors=new Int8Array(240*240).fill(-1);
+for(let y=-120;y<120;y++)for(let x=-120;x<120;x++){
+  const r=Math.hypot(x+.5,y+.5);if(r>=120)continue;
+  // Preserve the reference operation order for cells on sector boundaries.
+  const angle=Math.atan2(y+.5,x+.5)+Math.PI/12;
+  const s=Math.floor((angle<0?angle+2*Math.PI:angle)*12/(2*Math.PI))%12;
+  sectors[(y+120)*240+x+120]=Math.floor(r/30)*12+s;
+}
 function signature(origin,cx,cy,x0,y0,w,h,times){
   const start=performance.now(),bins=Array.from({length:48},()=>[0,0,0,0]);
   for(let y=-120;y<120;y++)for(let x=-120;x<120;x++){
-    const r=Math.hypot(x+.5,y+.5);if(r>=120)continue;
-    // Preserve the reference operation order for cells on sector boundaries.
-    const angle=Math.atan2(y+.5,x+.5)+Math.PI/12;
-    const s=Math.floor((angle<0?angle+2*Math.PI:angle)*12/(2*Math.PI))%12;
-    const b=bins[Math.floor(r/30)*12+s];b[0]++;
+    const sector=sectors[(y+120)*240+x+120];if(sector<0)continue;
+    const b=bins[sector];b[0]++;
     const i=x+cx-x0,j=y+cy-y0;if(i<0||j<0||i>=w||j>=h)continue;
     b[1]++;if(!road(x+cx,y+cy))continue;
     b[2]++;const t=times[j*w+i];if(t>=0)b[3]+=Math.exp(-t/600);
@@ -143,6 +159,10 @@ function signature(origin,cx,cy,x0,y0,w,h,times){
 async function preview(q){
   const start=performance.now(),i=await locate(q);
   if(i===undefined)return {found:false,message:'Choose a road within the Inner ULEZ boundary.'};
+  if(recent.has(i)){
+    const hit=recent.get(i);recent.delete(i);recent.set(i,hit);
+    return {...hit,decode_ms:0,values:hit.values.slice()};
+  }
   const origin=index[2*i],[east,north,[x,y],[u,v],refs,fix,embeddings]=await point(i);
   const w=u-x,h=v-y,values=new Float32Array(w*h).fill(-1);
   const put=(i,t)=>{if(Number.isFinite(t)&&(values[i]<0||t<values[i]))values[i]=t;};
@@ -158,13 +178,18 @@ async function preview(q){
     const [lon,lat]=ll(x+w*i/8,y+h*j/8);
     mesh.push([(lon+180)*256/360,128*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)]);
   }
-  return {found:true,origin,embeddings,values,shape:[h,w],mesh,mesh_side:8,snapped:ll(east/10,north/10).reverse(),
+  const result={found:true,origin,embeddings,values,shape:[h,w],mesh,mesh_side:8,snapped:ll(east/10,north/10).reverse(),
     preview_projection:signature(origin,Math.floor(east/10),Math.floor(north/10),x,y,w,h,values),
     decode_ms:Math.round(performance.now()-start)};
+  // Keep a private copy because postMessage transfers the original buffer.
+  recent.set(i,{...result,values:values.slice()});
+  if(recent.size>32)recent.delete(recent.keys().next().value);
+  return result;
 }
 self.onmessage=async({data:{id,value}})=>{
   try{
     init??=open(value).catch(e=>{init=null;throw e;});await init;
+    if(!value.query){self.postMessage({id,value:true});return;}
     const result=await preview(value.query);
     self.postMessage({id,value:result},result.found?[result.values.buffer]:[]);
   }catch(e){self.postMessage({id,error:e.message});}
