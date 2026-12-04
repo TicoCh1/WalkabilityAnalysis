@@ -60,3 +60,41 @@ class Raster {
   }
   onRemove(_map,gl){for(const t of [this.texture,this.paletteTexture])gl.deleteTexture(t);for(const b of [this.vertices,this.indices])gl.deleteBuffer(b);gl.deleteProgram(this.program);this.gl=null;this.uploaded=false;}
 }
+
+// Draw the small moving field independently of the basemap. Its three projected
+// corners follow the national grid, so roads stay fixed as the origin changes.
+class DragLayer {
+  constructor(scene){
+    this.map=scene.engine;
+    const canvas=this.canvas=document.createElement('canvas');
+    canvas.width=canvas.height=300;canvas.hidden=true;
+    canvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;image-rendering:pixelated';
+    this.map.getCanvas().after(canvas);
+    this.ctx=canvas.getContext('2d');
+    this.image=this.ctx.createImageData(300,300);
+    this.colors=MAGMA.map(c=>parseInt(c.slice(1),16));
+    this.map.on('move',()=>this.position());
+    this.map.on('resize',()=>this.position());
+  }
+  position(){
+    if(!this.data)return;
+    const [a,b,c]=this.data.corners.map(ll=>this.map.project(ll));
+    this.canvas.style.transform='matrix('+[(b.x-a.x)/300,(b.y-a.y)/300,(c.x-a.x)/300,(c.y-a.y)/300,a.x,a.y].join(',')+')';
+  }
+  hide(){this.data=null;this.canvas.hidden=true;}
+  show(data,limit,opacity){
+    this.data=data;
+    const out=this.image.data;
+    let count=0;
+    for(let y=0;y<300;y++)for(let x=0;x<300;x++){
+      const t=data.values[y*300+x],p=4*((299-y)*300+x);
+      if(t<0||t>limit){out[p+3]=0;continue;}
+      const rgb=this.colors[Math.round(28+227*(1-t/limit))];
+      out[p]=rgb>>>16;out[p+1]=(rgb>>>8)&255;out[p+2]=rgb&255;out[p+3]=255;count++;
+    }
+    this.ctx.putImageData(this.image,0,0);
+    this.canvas.style.opacity=String(opacity);
+    this.position();this.canvas.hidden=false;
+    return count;
+  }
+}

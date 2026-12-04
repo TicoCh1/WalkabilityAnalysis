@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 WEB = Path(__file__).resolve().parents[1] / 'web'
 FILES = ('app.js', 'controls.js', 'map-scene.js', 'raster.js', 'style.css',
-         'semantic-layout.css', 'analysis-worker.js', 'archive-worker.js')
+         'semantic-layout.css', 'analysis-worker.js', 'archive-worker.js', 'drag-network.js')
 
 
 def build(out, base):

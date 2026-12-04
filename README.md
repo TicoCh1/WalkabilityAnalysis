@@ -41,3 +41,12 @@ With the registered London inputs available, run the following commands from the
 Serve the resulting directory over HTTPS with cross-origin reads enabled for the Pages origin. Return the gzip packets as binary objects without an HTTP content encoding. The browser decompresses them. Use a new URL prefix for each replacement snapshot.
 
 Set the repository Actions variable `ATLAS_DATA_URL` to the snapshot directory URL. Select GitHub Actions as the Pages source and run London Atlas Pages on main. Only the browser files selected by `tools/build_pages.py` enter the Pages artifact. The same script accepts an empty destination path that does not yet exist and a data URL for local testing.
+
+### Live walking previews
+
+After the first saved field appears, the browser loads a 33.4 MB compressed network in the background. During a drag, it computes up to 15 minutes of directed travel, including crossing delays, and draws the 10 m grid over the stationary basemap. The network covers all selectable origins and the surrounding roads needed for those queries. A pause loads visible research panels. Releasing the pin restores the saved research field, which can differ from the live calculation. The saved preview remains available if the network download fails.
+
+Generate the optional network with the same inputs and origin order as the snapshot. Serve it alongside the other gzip packets.
+
+    python tools/export_drag_network.py outputs/public-london-v1/london-drag-v1.gz
+    python tests/check_drag_network.py outputs/public-london-v1/london-drag-v1.gz

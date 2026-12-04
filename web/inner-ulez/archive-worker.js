@@ -1,6 +1,23 @@
 "use strict";
 // Static London archive. Each query needs one origin packet and at most two field packets.
-let base, cfg, mask, freq, index, init;
+let base, cfg, mask, freq, index, init, network;
+async function loadNetwork(){
+  if(network)return true;
+  importScripts('./drag-network.js');
+  network=dragNetwork(await read('london-drag-v1.gz'),cfg.population);
+  return true;
+}
+function position(i){
+  const k=index[2*i+1];
+  return [cfg.grid.lo[0]+k%cfg.width+network.dx[i]/1000,
+          cfg.grid.lo[1]+Math.floor(k/cfg.width)+network.dy[i]/1000];
+}
+function live(i){
+  const [x,y]=position(i),left=Math.floor(x)-150,bottom=Math.floor(y)-150;
+  return {found:true,live:true,origin:index[2*i],snapped:ll(x,y).reverse(),
+    corners:[ll(left,bottom+300),ll(left+300,bottom+300),ll(left,bottom)],
+    values:network.route(i,left,bottom)};
+}
 // Zero denotes an empty slot. Dense integer lookups avoid two million Map entries.
 let cells,ids;
 const byCell={get:k=>cells[k]?cells[k]-1:undefined},byId={get:k=>ids[k]?ids[k]-1:undefined};
@@ -88,6 +105,14 @@ async function locate(q){
   for(let j=v-10;j<=v+10;j++)for(let i=u-10;i<=u+10;i++){
     const k=byCell.get(cell(i,j));if(k!==undefined)candidates.push(k);
   }
+  if(network&&q.live){
+    let best,dist=10;
+    for(const i of candidates){
+      const [a,b]=position(i),d=Math.hypot(a-x,b-y);
+      if(d<=dist){best=i;dist=d;}
+    }
+    return best;
+  }
   const rows=await Promise.all(candidates.map(point));
   let best,dist=100;
   rows.forEach(([a,b],i)=>{const d=Math.hypot(a-10*x,b-10*y);if(d<=dist){best=candidates[i];dist=d;}});
@@ -159,6 +184,7 @@ function signature(origin,cx,cy,x0,y0,w,h,times){
 async function preview(q){
   const start=performance.now(),i=await locate(q);
   if(i===undefined)return {found:false,message:'Choose a road within the Inner ULEZ boundary.'};
+  if(q.live&&network)return live(i);
   if(recent.has(i)){
     const hit=recent.get(i);recent.delete(i);recent.set(i,hit);
     return {...hit,decode_ms:0,values:hit.values.slice()};
@@ -189,6 +215,7 @@ async function preview(q){
 self.onmessage=async({data:{id,value}})=>{
   try{
     init??=open(value).catch(e=>{init=null;throw e;});await init;
+    if(value.loadNetwork){self.postMessage({id,value:await loadNetwork()});return;}
     if(!value.query){self.postMessage({id,value:true});return;}
     const result=await preview(value.query);
     self.postMessage({id,value:result},result.found?[result.values.buffer]:[]);

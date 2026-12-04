@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const publicBase=document.querySelector('meta[name="atlas-data"]')?.content;
-const archive=publicBase?new AtlasWorker('./archive-worker.js?v=2'):null;
+const archive=publicBase?new AtlasWorker('./archive-worker.js?v=3'):null;
 const map=new MapScene('map');
 Glass.setup();
 const zoomElement=document.createElement('div');zoomElement.className='atlas-zoom-host';
@@ -11,6 +11,24 @@ map.on('zoomend',updateZoomControls);updateZoomControls();
 map.engine.on('error',event=>{if(event.sourceId?.startsWith('atlas-'))Glass.text($('status'),'Research map tile unavailable. Try again.');else $('tile-message').hidden=false;});
 map.basemap('dark');
 const raster=new Raster().addTo(map);
+const dragLayer=archive?new DragLayer(map):null;
+let networkReady=false,networkLoading=false,detailTimer=0;
+async function warmNetwork(){
+  if(!archive||networkReady||networkLoading)return;
+  networkLoading=true;
+  Glass.text($('status'),'Loading live walking network…');
+  try{
+    await archiveReady;
+    networkReady=await archive.call('network',{loadNetwork:true});
+    if(pinDrag?.active){
+      previewEpoch++;
+      for(const task of activePreviews)task.abort();
+      activePreviews.clear();
+      previewAt(source.getLatLng());
+    }
+  }catch(error){console.warn('Using cached walking previews',error);}
+  finally{networkLoading=false;updateReachSummary();}
+}
 const analysisWorker=new AtlasWorker(),roadsWorker=new AtlasWorker();
 window.addEventListener('pagehide',event=>{if(event.persisted)return;for(const space of spaces.values())space.cloud?.close();archive?.dispose();analysisWorker.dispose();roadsWorker.dispose();map.dispose();});
 const crosshairPath='M35 8H8V35M65 8H92V35M92 65V92H65M35 92H8V65M50 0V28M50 72V100M0 50H28M72 50H100M43 50H57M50 43V57';
@@ -85,7 +103,7 @@ function setMethod(){
   methodLayer=enabled?layer:null;
 }
 function setBasemap(){const light=$('basemap').value==='positron';Glass.theme(!light);map.basemap($('basemap').value);scheduleSpaces();}
-function updateRasterVisibility(){raster.setVisible($('show-preview').checked&&(!!pinDrag?.active||settling||vectorPaintOrigin!==result?.origin));}
+function updateRasterVisibility(){raster.setVisible(!dragLayer?.data&&$('show-preview').checked&&(!!pinDrag?.active||settling||vectorPaintOrigin!==result?.origin));}
 function updateReachSummary(){
   const cacheVisible=!raster.hidden&&raster.data;
   if(cacheVisible){
@@ -94,17 +112,47 @@ function updateReachSummary(){
   }else if(vectorData){Glass.text($('reach-kind'),'Road vectors');Glass.text($('visible-count'),vectorCount.toLocaleString()+' segments');Glass.text($('timing'),(vectorData.request_ms/1000).toFixed(2)+' s vector query · up to 15 min');}
   $('reach-widget').title=$('timing').textContent;
   Glass.text($('origin'),'#'+((pinDrag?.active?dragResult:result)?.origin.toLocaleString()??'—'));
-  if(publicBase){Glass.text($('status'),settling?'Locating…':'Estimated walking times · 10 m grid');return;}
+  if(publicBase){
+    Glass.text($('status'),settling?'Locating…':networkLoading?'Loading live walking network…':
+      networkReady?'Drag for live routing · 10 m grid':'Cached walking times · 10 m grid');
+    return;
+  }
   if(pinDrag?.active){Glass.text($('length'),'—');Glass.text($('status'),'Release for roads');}
   else if(settling)Glass.text($('status'),'Locating…');
   else Glass.text($('status'),vectorData?'Drag to preview':'Loading roads…');
 }
+function paintLive(data){
+  raster.setVisible(false);
+  const count=dragLayer.show(data,timeLimit(),Number($('opacity').value)/100);
+  Glass.text($('reach-kind'),'Live route · 10 m');
+  Glass.text($('visible-count'),count.toLocaleString()+' cells');
+  Glass.text($('origin'),'#'+data.origin.toLocaleString());
+  Glass.text($('status'),'Release for the saved research field');
+  $('reach-widget').title='Directed walking times including crossing delays';
+}
+function showLive(data){
+  const clearDetail=!dragResult?.live||!!dragResult.embeddings;
+  dragResult=data;paintLive(data);
+  clearTimeout(detailTimer);
+  if($('spaces-widget').hidden&&$('signature-widget').hidden)return;
+  if(clearDetail){scheduleSpaces();if(!$('signature-widget').hidden)drawSignature();}
+  // Only fetch the saved embedding and signature when the pointer pauses.
+  detailTimer=setTimeout(async()=>{
+    try{
+      const detail=await getPreview(new URLSearchParams({id:data.origin}),new AbortController().signal);
+      if(dragResult!==data||!pinDrag?.active)return;
+      data.embeddings=detail.embeddings;data.preview_projection=detail.preview_projection;
+      scheduleSpaces();drawSignature();
+    }catch(error){console.warn('Saved detail unavailable',error);}
+  },140);
+}
 function updateLegend(){
   Glass.text($('threshold'),$('minutes').value+' min');Glass.text($('legend-max'),$('minutes').value+' min');
   $('gradient').style.background=`linear-gradient(to right,${[255,198,141,85,28].map(i=>MAGMA[i]).join(',')})`;
-  if(result)raster.draw();drawVectors();
+  if(dragLayer?.data)paintLive(dragLayer.data);else if(result)raster.draw();drawVectors();
 }
 function renderPreview(data,settled=false){
+  dragLayer?.hide();
   data.values??=decode(data.times_f32,Float32Array);
   if(settled){result=data;source.setLatLng(data.snapped);}else dragResult=data;
   updateRasterVisibility();raster.set(data);$('selection-stats').hidden=false;updateReachSummary();
@@ -120,6 +168,12 @@ async function selectAt(params,openSignature=true){
   const thisEpoch=++epoch;settleAbort?.abort();detailAbort?.abort();stopPreview();settling=true;
   vectors.remove();$('download').disabled=true;Glass.text($('mode'),'LOCATING PIN');updateRasterVisibility();updateReachSummary();drawSignature();
   const controller=settleAbort=new AbortController();
+  // Paint the release position while its saved research packet is in transit.
+  if(networkReady&&params.lat!==undefined&&$('show-preview').checked){
+    archive.call('preview',{query:{...params,live:true}}).then(data=>{
+      if(thisEpoch===epoch&&settling&&data.found&&$('show-preview').checked)paintLive(data);
+    }).catch(()=>{}); // The saved query below remains authoritative.
+  }
   try{
     const started=performance.now();
     const data=await getPreview(new URLSearchParams(params),controller.signal);
@@ -136,11 +190,13 @@ async function selectAt(params,openSignature=true){
 function previewAt(ll){
   if(!pinDrag?.active||!$('show-preview').checked)return;
   previewPending={lat:ll.lat,lon:ll.lng};
+  if(networkReady){drainPreview();return;}
   if(!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});
 }
 async function drainPreview(){
-  if(activePreviews.size>=(archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
+  if(activePreviews.size>=(networkReady?1:archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
   const params=previewPending;previewPending=null;params.previous=dragResult?.origin??-1;
+  if(networkReady)params.live=1;
   const thisEpoch=previewEpoch,sequence=++sentPreview,controller=new AbortController();
   activePreviews.add(controller);
   try{
@@ -148,16 +204,22 @@ async function drainPreview(){
     if(thisEpoch!==previewEpoch||!pinDrag?.active||sequence<paintedPreview)return;
     paintedPreview=sequence;
     data.response_ms=performance.now()-started;
-    if(data.found){if(data.origin!==dragResult?.origin)renderPreview(data);}
-    else{dragResult=null;raster.setVisible(false);drawSignature();Glass.text($('status'),data.message+' Release to return to the previous pin.');}
+    if(data.found){
+      if(data.origin!==dragResult?.origin||data.live!==dragResult?.live){
+        if(data.live)showLive(data);else renderPreview(data);
+      }
+    }
+    else{dragResult=null;dragLayer?.hide();raster.setVisible(false);scheduleSpaces();drawSignature();Glass.text($('status'),data.message+' Release to return to the previous pin.');}
   }catch(error){if(error.name!=='AbortError'&&thisEpoch===previewEpoch&&sequence>=paintedPreview)Glass.text($('status'),error.message);}
-  finally{activePreviews.delete(controller);if(previewPending&&pinDrag?.active&&!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});}
+  finally{activePreviews.delete(controller);if(networkReady)drainPreview();else if(previewPending&&pinDrag?.active&&!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});}
 }
 function stopPreview(){
+  clearTimeout(detailTimer);
   previewEpoch++;for(const task of activePreviews)task.abort();activePreviews.clear();previewPending=null;dragResult=null;
   if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=null;}
 }
 function restorePin(message){
+  dragLayer?.hide();
   settling=false;stopPreview();source.setLatLng(result?.snapped??[51.5166,-.1302]);
   vectors.addTo(map);if(result)raster.set(result);updateRasterVisibility();drawVectors();updateReachSummary();drawSignature();scheduleSpaces();
   if(projection)Glass.text($('projection-status'),'Exact · hover to inspect');
@@ -211,6 +273,7 @@ function finishPinDrag(cancel=false){
   const ll=source.getLatLng();selectAt({lat:ll.lat,lon:ll.lng});
 }
 pinHandle.onpointerdown=e=>{
+  if(ready&&!networkReady&&!networkLoading)warmNetwork();
   if(!ready||pinDrag||e.button!==0||!e.isPrimary)return;
   e.preventDefault();e.stopPropagation();
   const p=map.latLngToContainerPoint(source.getLatLng()),pointer=map.mouseEventToContainerPoint(e);
@@ -233,8 +296,8 @@ pinHandle.onpointercancel=pinHandle.onlostpointercapture=e=>{if(e.pointerId===pi
 pinHandle.onclick=e=>{e.preventDefault();e.stopPropagation();};
 window.addEventListener('blur',()=>finishPinDrag(true));
 $('resume').onclick=()=>{finishPinDrag(true);selectAt({lat:51.5166,lon:-.1302},false).then(()=>{if(result)map.panTo(result.snapped);});closeWidget('signature');};
-$('minutes').oninput=updateLegend;$('opacity').oninput=()=>raster.draw();
-$('show-preview').onchange=()=>{if(!$('show-preview').checked)stopPreview();updateRasterVisibility();updateReachSummary();};$('show-vectors').onchange=drawVectors;
+$('minutes').oninput=updateLegend;$('opacity').oninput=()=>dragLayer?.data?paintLive(dragLayer.data):raster.draw();
+$('show-preview').onchange=()=>{if(!$('show-preview').checked){stopPreview();dragLayer?.hide();}updateRasterVisibility();updateReachSummary();};$('show-vectors').onchange=drawVectors;
 $('show-boundary').onchange=()=>{$('show-boundary').checked?boundary.addTo(map):boundary.remove();};
 $('basemap').onchange=setBasemap;
 $('map-opacity').oninput=()=>methodLayer?.setOpacity(Number($('map-opacity').value)/100);$('method').onchange=()=>{setMethod();if($('analysis-enabled').checked)openWidget('spaces');};
@@ -419,7 +482,7 @@ function drawSpaces(){
     // An in-flight resize may temporarily stretch the retained bitmap. Keep
     // its observation overlay on the same scale until the fitted bitmap lands.
     const project=v=>{const p=space.project(v);return [p[0]*w/space.fit.width,p[1]*h/space.fit.height];};
-    const observed=pinDrag?.active?dragResult:result;
+    const observed=pinDrag?.active?(dragResult?.embeddings?dragResult:null):result;
     space.reticleHost.hidden=!observed;space.reticleHost.style.zIndex=String(Number(getComputedStyle($('spaces-widget')).zIndex)+1);
     space.label.hidden=!observed;
     if(observed){const p=project(observed.embeddings[id]),size=reticleSize(manifoldPointSize),rect=space.canvas.getBoundingClientRect();space.reticleHost.style.left=rect.left+'px';space.reticleHost.style.top=rect.top+'px';space.reticleHost.style.width=rect.width+'px';space.reticleHost.style.height=rect.height+'px';space.reticle.style.left=p[0]+'px';space.reticle.style.top=p[1]+'px';space.reticle.style.setProperty('--reticle-size',size+'px');space.reticle.dataset.pointSize=String(manifoldPointSize);space.reticle.dataset.reticleSize=String(size);Glass.text(space.label,'#'+observed.origin);space.label.style.left=Math.max(4,Math.min(w-90,p[0]+size/2+4))+'px';space.label.style.top=(Math.max(12,Math.min(h-5,p[1]-size/2-4))-9)+'px';}
@@ -436,7 +499,7 @@ $('reset').onclick=()=>{yaw=-.55;pitch=.3;scheduleSpaces();};
 
 function currentSignature(){
   if(pinDrag?.active)return dragResult?.preview_projection??null;
-  if(settling)return raster.data?.preview_projection??null;
+  if(settling)return dragLayer?.data?null:raster.data?.preview_projection??null;
   return projection??result?.preview_projection??null;
 }
 function drawSignature(){
@@ -445,7 +508,7 @@ function drawSignature(){
   if(!data){
     for(const v of [p,s]){v.ctx.fillStyle=muted;v.ctx.font='13px sans-serif';v.ctx.fillText('Waiting for preview…',20,40);}
     Glass.text($('signature-origin'),'Observation');Glass.text($('polar-info'),'0–1 · 1,200 m');Glass.text($('spectrum-info'),'Hover to inspect');
-    Glass.text($('projection-status'),publicBase?'Drag the pin to explore':'Drag to preview · release for detail');return;
+    Glass.text($('projection-status'),publicBase?(dragResult?.live?'Pause to load the saved signature':'Drag the pin to explore'):'Drag to preview · release for detail');return;
   }
   const nr=data.rings,nt=data.sectors,nm=data.modes.length,approx=data.approximate;
   Glass.text($('polar-resolution'),`${nr} × ${nt}`);Glass.text($('spectrum-resolution'),`${nr} × ${nm}`);
@@ -506,5 +569,6 @@ window.addEventListener('resize',()=>{
     Glass.text($('status'),publicBase?'Drag the pin to explore walking times.':'Drag the observation reticle. Release for exact roads and signature.');
     const id=new URLSearchParams(location.search).get('origin');
     await selectAt(id===null?{lat:51.5166,lon:-.1302}:{id},false);if(result)map.setView(result.snapped,15);
+    warmNetwork();
   }catch(error){Glass.text($('status'),'Unable to open atlas: '+error.message);}
 })();
