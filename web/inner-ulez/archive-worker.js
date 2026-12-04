@@ -1,4 +1,75 @@
 "use strict";
+// The sparse weights come directly from the registered local 1 m operator.
+let operatorPromise,borderPromise;
+async function operator(){
+  return operatorPromise??=read('quadrature.gz').then(buffer=>{
+    const offsets=new Uint32Array(buffer,0,1729),n=offsets[1728],start=offsets.byteLength;
+    if(buffer.byteLength!==start+3*n)throw Error('Invalid projection weights');
+    return {offsets,cells:new Uint16Array(buffer,start,n),weights:new Uint8Array(buffer,start+2*n,n)};
+  }).catch(e=>{operatorPromise=null;throw e;});
+}
+async function borders(){
+  return borderPromise??=read('borders.gz').then(buffer=>{
+    const rows=new Map(),view=new DataView(buffer);
+    for(let pos=0;pos<buffer.byteLength;){
+      const id=view.getUint32(pos,true),n=view.getUint32(pos+4,true);
+      rows.set(id,new Float64Array(buffer,pos+8,n));pos+=8+8*n;
+    }
+    return rows;
+  }).catch(e=>{borderPromise=null;throw e;});
+}
+const modes=Array.from({length:37},(_,k)=>k);
+const basis=modes.map(k=>Array.from({length:72},(_,j)=>{
+  const angle=2*Math.PI*k*j/72;return [Math.cos(angle),Math.sin(angle)];
+}));
+function spectrum72(row){
+  return basis.map(w=>{
+    let re=0,im=0;
+    for(let j=0;j<72;j++){re+=row[j]*w[j][0];im+=row[j]*w[j][1];}
+    return Math.hypot(re,im)/72;
+  });
+}
+async function detailed(id){
+  const i=await locate({id}); if(!recent.has(i))await preview({id});
+  const field=recent.get(i);
+  if(!field)throw Error('Saved field unavailable');
+  if(field.detail)return field.detail;
+  const {east,north,left,bottom,precise}=field.geometry,[h,w]=field.shape;
+  const x0=Math.floor(east/10)-120,y0=Math.floor(north/10)-120;
+  const missing=x0<left||y0<bottom||x0+240>left+w||y0+240>bottom+h;
+  const extra=missing?(await borders()).get(id):null;
+  if(missing&&!extra)throw Error('Missing border correction');
+  const mask=new Uint8Array(57600),affinity=new Float64Array(57600);
+  let cursor=0,borderRoads=0;
+  for(let j=0;j<240;j++)for(let i=0;i<240;i++){
+    const x=x0+i,y=y0+j,u=x-left,v=y-bottom,k=j*240+i;
+    const outside=u<0||v<0||u>=w||v>=h;
+    const t=outside?extra[cursor++]:precise[v*w+u];
+    if(!road(x,y))continue;
+    mask[k]=1;if(outside)borderRoads++;
+    if(t>=0&&Number.isFinite(t))affinity[k]=Math.exp(-t/600);
+  }
+  if(cursor!==(extra?.length||0))throw Error('Border dimensions do not match');
+  const op=await operator(),strength=[],density=[];
+  for(let r=0;r<24;r++){
+    const a=[],b=[];
+    for(let s=0;s<72;s++){
+      const bin=r*72+s;let area=0,count=0,sum=0;
+      for(let j=op.offsets[bin];j<op.offsets[bin+1];j++){
+        const k=op.cells[j],weight=op.weights[j];
+        area+=weight;count+=weight*mask[k];sum+=weight*affinity[k];
+      }
+      a.push(count?sum/count:0);b.push(count/area);
+    }
+    strength.push(a);density.push(b);
+  }
+  const polar=[strength,density];
+  return field.detail={origin:id,approximate:false,rings:24,sectors:72,ring_m:50,radius_m:1200,
+    sector_degrees:5,channels:field.preview_projection.channels,polar,modes,
+    spectrum:polar.map(channel=>channel.map(spectrum72)),exact_border_road_cells:borderRoads};
+}
+
+
 // Static London archive. Each query needs one origin packet and at most two field packets.
 let base, cfg, mask, freq, index, init, network;
 async function loadNetwork(){
@@ -12,11 +83,14 @@ function position(i){
   return [cfg.grid.lo[0]+k%cfg.width+network.dx[i]/1000,
           cfg.grid.lo[1]+Math.floor(k/cfg.width)+network.dy[i]/1000];
 }
-function live(i){
+function live(i,withSignature){
   const [x,y]=position(i),left=Math.floor(x)-150,bottom=Math.floor(y)-150;
-  return {found:true,live:true,origin:index[2*i],snapped:ll(x,y).reverse(),
+  const values=network.route(i,left,bottom),origin=index[2*i];
+  const coarse=withSignature?signature(origin,left+150,bottom+150,left,bottom,300,300,values):null;
+  if(coarse)coarse.live=true;
+  return {found:true,live:true,preview_projection:coarse,origin:index[2*i],snapped:ll(x,y).reverse(),
     corners:[ll(left,bottom+300),ll(left+300,bottom+300),ll(left,bottom)],
-    values:network.route(i,left,bottom)};
+    values};
 }
 // Zero denotes an empty slot. Dense integer lookups avoid two million Map entries.
 let cells,ids;
@@ -177,21 +251,22 @@ function signature(origin,cx,cy,x0,y0,w,h,times){
     return Math.hypot(re,im)/12;
   })));
   const sum=k=>bins.reduce((a,b)=>a+b[k],0);
-  return {origin,approximate:true,rings:4,sectors:12,ring_m:300,modes,polar,spectrum,
+  return {origin,approximate:true,rings:4,sectors:12,ring_m:300,sector_degrees:30,radius_m:1200,modes,polar,spectrum,
     channels:['Walking affinity exp(-t / 600 s)','Road area fraction'],coverage:sum(1)/sum(0),
     sector_coverage:rings(b=>b[1]/b[0]),compute_ms:performance.now()-start};
 }
 async function preview(q){
   const start=performance.now(),i=await locate(q);
   if(i===undefined)return {found:false,message:'Choose a road within the Inner ULEZ boundary.'};
-  if(q.live&&network)return live(i);
+  if(q.live&&network)return live(i,!!q.signature);
   if(recent.has(i)){
     const hit=recent.get(i);recent.delete(i);recent.set(i,hit);
-    return {...hit,decode_ms:0,values:hit.values.slice()};
+    const {geometry,detail,...display}=hit;
+    return {...display,decode_ms:0,values:hit.values.slice()};
   }
   const origin=index[2*i],[east,north,[x,y],[u,v],refs,fix,embeddings]=await point(i);
-  const w=u-x,h=v-y,values=new Float32Array(w*h).fill(-1);
-  const put=(i,t)=>{if(Number.isFinite(t)&&(values[i]<0||t<values[i]))values[i]=t;};
+  const w=u-x,h=v-y,precise=new Float64Array(w*h).fill(-1);
+  const put=(i,t)=>{if(Number.isFinite(t)&&(precise[i]<0||t<precise[i]))precise[i]=t;};
   await Promise.all(refs.map(async([chunk,k,delay])=>{
     const f=await field(chunk,k);
     for(let j=0;j<h;j++)for(let i=0;i<w;i++)put(j*w+i,f.times[(y+j-f.bottom)*300+x+i-f.left]+delay);
@@ -199,6 +274,7 @@ async function preview(q){
   for(let k=0;k<fix.length;k+=3){
     const i=fix[k]-x,j=fix[k+1]-y;if(i>=0&&j>=0&&i<w&&j<h)put(j*w+i,fix[k+2]);
   }
+  const values=new Float32Array(precise);
   const mesh=[];
   for(let j=0;j<=8;j++)for(let i=0;i<=8;i++){
     const [lon,lat]=ll(x+w*i/8,y+h*j/8);
@@ -208,13 +284,14 @@ async function preview(q){
     preview_projection:signature(origin,Math.floor(east/10),Math.floor(north/10),x,y,w,h,values),
     decode_ms:Math.round(performance.now()-start)};
   // Keep a private copy because postMessage transfers the original buffer.
-  recent.set(i,{...result,values:values.slice()});
+  recent.set(i,{...result,geometry:{east,north,left:x,bottom:y,precise},values:values.slice()});
   if(recent.size>32)recent.delete(recent.keys().next().value);
   return result;
 }
 self.onmessage=async({data:{id,value}})=>{
   try{
     init??=open(value).catch(e=>{init=null;throw e;});await init;
+    if(value.detailId!==undefined){self.postMessage({id,value:await detailed(value.detailId)});return;}
     if(value.loadNetwork){self.postMessage({id,value:await loadNetwork()});return;}
     if(!value.query){self.postMessage({id,value:true});return;}
     const result=await preview(value.query);

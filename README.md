@@ -31,7 +31,7 @@ See [incremental cache updates](docs/incremental-cache.md) and the numerical val
 
 ## London Atlas on GitHub Pages
 
-The browser edition reads a versioned London snapshot and reconstructs the 10 m walking fields in a Web Worker. Drag the pin to select a road origin. Enable dimensional analysis to compare four saved maps and rotate their shared 20,000-point sample. The polar preview uses four rings and twelve sectors. Exact road intervals, GeoJSON export and the full border-corrected signature require the local service.
+The browser edition reads a versioned London snapshot and reconstructs the 10 m walking fields in a Web Worker. Drag the pin to select a road origin. Enable dimensional analysis to compare four saved maps and rotate their shared 20,000-point sample. During a drag the polar view uses 4 rings and 12 sectors, with 7 Fourier modes. Release restores the border-corrected 24-ring, 72-sector view with 37 modes. Append `?signature=1` to open the charts on arrival. Exact road intervals and GeoJSON export require the local service.
 
 With the registered London inputs available, run the following commands from the research environment. The comparison also requires Node.js 22 or later.
 
@@ -39,6 +39,8 @@ With the registered London inputs available, run the following commands from the
     python tests/check_public_atlas.py outputs/public-london-v1
 
 Serve the resulting directory over HTTPS with cross-origin reads enabled for the Pages origin. Return the gzip packets as binary objects without an HTTP content encoding. The browser decompresses them. Use a new URL prefix for each replacement snapshot.
+
+The browser also requires the matching quadrature.gz and borders.gz packets and the separately hosted atlas-ui-v1 interface assets and credits. Serve scripts and styles with their correct media types.
 
 Set the repository Actions variable `ATLAS_DATA_URL` to the snapshot directory URL. Select GitHub Actions as the Pages source and run London Atlas Pages on main. Only the browser files selected by `tools/build_pages.py` enter the Pages artifact. The same script accepts an empty destination path that does not yet exist and a data URL for local testing.
 

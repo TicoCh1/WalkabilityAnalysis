@@ -1,7 +1,10 @@
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
-const [folder,out,ids]=process.argv.slice(2);
+const [folder,out,ids,detailFolder]=process.argv.slice(2);
 const config=JSON.parse(fs.readFileSync(path.join(folder,'config.json')));
-global.fetch=async name=>new Response(fs.readFileSync(path.join(folder,name)));
+global.fetch=async name=>{
+  const detail=detailFolder&&['quadrature.gz','borders.gz'].includes(name);
+  return new Response(fs.readFileSync(path.join(detail?detailFolder:folder,name)));
+};
 let result;
 global.self={postMessage(msg,transfer=[]){if(msg.error)throw Error(msg.error);result=structuredClone(msg.value,{transfer});}};
 require('../web/inner-ulez/archive-worker.js');
@@ -19,6 +22,11 @@ async function query(q){
     const repeat=await query({id});
     assert.equal(repeat.decode_ms,0);
     assert.deepEqual(repeat.values,values);
+    if(detailFolder){
+      await self.onmessage({data:{id:2,value:{detailId:id}}});
+      assert.equal(result.origin,id);
+      data.detail=result;
+    }
     fs.writeFileSync(path.join(out,id+'.bin'),values);
     fs.writeFileSync(path.join(out,id+'.json'),JSON.stringify(data));
   }

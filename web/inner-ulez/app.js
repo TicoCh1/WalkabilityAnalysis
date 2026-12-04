@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const publicBase=document.querySelector('meta[name="atlas-data"]')?.content;
-const archive=publicBase?new AtlasWorker('./archive-worker.js?v=3'):null;
+const archive=publicBase?new AtlasWorker('./archive-worker.js?v=4'):null;
 const map=new MapScene('map');
 Glass.setup();
 const zoomElement=document.createElement('div');zoomElement.className='atlas-zoom-host';
@@ -45,12 +45,7 @@ pinHandle.title='Drag pin · release for exact roads';source.getElement().append
 if(publicBase){
   pinHandle.title='Drag to explore walking times';
   pinHandle.setAttribute('aria-label',pinHandle.title);
-  $('show-vectors').closest('label').hidden=true;
-  $('download').hidden=true;
   $('length').hidden=true;
-  $('show-preview').parentElement.lastChild.textContent=' Show walking times';
-  $('minutes').closest('section').querySelector('p').textContent='Drag the pin for estimated walking times. Exact road routes are available in the local app.';
-  $('metric-scope').nextElementSibling.hidden=true;
 }
 function positionPin(){
   const ll=source.getLatLng(),p=map.latLngToContainerPoint(ll);
@@ -130,12 +125,22 @@ function paintLive(data){
   Glass.text($('status'),'Release for the saved research field');
   $('reach-widget').title='Directed walking times including crossing delays';
 }
+// Coalesce chart paints independently. Never delay the next map query.
+let chartTimer=0;
+function queueLiveCharts(){
+  if(chartTimer||$('signature-widget').hidden)return;
+  chartTimer=setTimeout(()=>{
+    chartTimer=0;
+    if(pinDrag?.active&&!$('signature-widget').hidden)drawSignature();
+  },33);
+}
 function showLive(data){
   const clearDetail=!dragResult?.live||!!dragResult.embeddings;
   dragResult=data;paintLive(data);
   clearTimeout(detailTimer);
   if($('spaces-widget').hidden&&$('signature-widget').hidden)return;
-  if(clearDetail){scheduleSpaces();if(!$('signature-widget').hidden)drawSignature();}
+  if(clearDetail)scheduleSpaces();
+  queueLiveCharts();
   // Only fetch the saved embedding and signature when the pointer pauses.
   detailTimer=setTimeout(async()=>{
     try{
@@ -170,8 +175,10 @@ async function selectAt(params,openSignature=true){
   const controller=settleAbort=new AbortController();
   // Paint the release position while its saved research packet is in transit.
   if(networkReady&&params.lat!==undefined&&$('show-preview').checked){
-    archive.call('preview',{query:{...params,live:true}}).then(data=>{
-      if(thisEpoch===epoch&&settling&&data.found&&$('show-preview').checked)paintLive(data);
+    archive.call('preview',{query:{...params,live:true,signature:!$('signature-widget').hidden}}).then(data=>{
+      if(thisEpoch===epoch&&settling&&data.found&&$('show-preview').checked){
+        paintLive(data);if(!$('signature-widget').hidden)drawSignature();
+      }
     }).catch(()=>{}); // The saved query below remains authoritative.
   }
   try{
@@ -182,7 +189,7 @@ async function selectAt(params,openSignature=true){
     if(!data.found){restorePin(data.message);return;}
     settling=false;pinned=true;invalidateDetails();vectors.addTo(map);renderPreview(data,true);$('resume').disabled=false;Glass.text($('mode'),'LOADING VECTORS');
     const url=new URL(location.href);url.searchParams.set('origin',data.origin);history.replaceState(null,'',url);
-    closeControls();if(openSignature&&(!publicBase||innerWidth>700))openWidget('signature');loadDetails(data.origin,thisEpoch);
+    closeControls();if(openSignature)openWidget('signature');loadDetails(data.origin,thisEpoch);
   }catch(error){if(error.name!=='AbortError'&&thisEpoch===epoch)restorePin(error.message);}
 }
 // Overlap two remote reads so a slow packet cannot block every later drag.
@@ -196,7 +203,7 @@ function previewAt(ll){
 async function drainPreview(){
   if(activePreviews.size>=(networkReady?1:archive?2:1)||!previewPending||!pinDrag?.active||!$('show-preview').checked)return;
   const params=previewPending;previewPending=null;params.previous=dragResult?.origin??-1;
-  if(networkReady)params.live=1;
+  if(networkReady){params.live=1;if(!$('signature-widget').hidden)params.signature=1;}
   const thisEpoch=previewEpoch,sequence=++sentPreview,controller=new AbortController();
   activePreviews.add(controller);
   try{
@@ -214,6 +221,7 @@ async function drainPreview(){
   finally{activePreviews.delete(controller);if(networkReady)drainPreview();else if(previewPending&&pinDrag?.active&&!previewFrame)previewFrame=requestAnimationFrame(()=>{previewFrame=null;drainPreview();});}
 }
 function stopPreview(){
+  clearTimeout(chartTimer);chartTimer=0;
   clearTimeout(detailTimer);
   previewEpoch++;for(const task of activePreviews)task.abort();activePreviews.clear();previewPending=null;dragResult=null;
   if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=null;}
@@ -228,7 +236,17 @@ function restorePin(message){
   if(message)Glass.text($('status'),message+' Pin returned to its previous location.');
 }
 async function loadDetails(id,thisEpoch){
-  if(publicBase){Glass.text($('mode'),'CACHED WALKING TIMES');drawSignature();return;}
+  if(publicBase){
+    Glass.text($('mode'),'CACHED WALKING TIMES');drawSignature();
+    try{
+      const detail=await archive.call('detail',{detailId:id});
+      if(thisEpoch!==epoch||result?.origin!==id||pinDrag?.active)return;
+      projection=detail;drawSignature();
+    }catch(error){
+      if(thisEpoch===epoch)Glass.text($('projection-status'),'Detail unavailable · '+error.message);
+    }
+    return;
+  }
   const controller=detailAbort=new AbortController();Glass.text($('vector-status'),'Loading exact reachable road GeoJSON…');Glass.text($('projection-status'),'Loading detail…');
   await Promise.allSettled([
     (async()=>{try{
@@ -406,7 +424,15 @@ document.addEventListener('keydown',e=>{
   if(!$('controls').hidden){closeControls();return;}
   closeWidget('spaces');closeWidget('signature');
 });
-function glassGutter(){return (parseFloat(getComputedStyle($('atlas')).getPropertyValue('--controls-outset'))||42)+2;}
+function glassGutter(){
+  // Resolve the active layout's calc() in pixels, including responsive overrides.
+  const probe=document.createElement('span');
+  probe.style.cssText='position:absolute;visibility:hidden;width:var(--atlas-gutter,44px);height:0';
+  $('atlas').appendChild(probe);
+  const width=probe.getBoundingClientRect().width;
+  probe.remove();
+  return width||44;
+}
 function clampWidget(panel){
   if(!panel.dataset.moved||panel.hidden)return;
   const gutter=glassGutter(),minTop=innerWidth<=700?parseFloat(getComputedStyle($('atlas')).getPropertyValue('--toolbar-clearance'))+48:gutter;
@@ -499,7 +525,7 @@ $('reset').onclick=()=>{yaw=-.55;pitch=.3;scheduleSpaces();};
 
 function currentSignature(){
   if(pinDrag?.active)return dragResult?.preview_projection??null;
-  if(settling)return dragLayer?.data?null:raster.data?.preview_projection??null;
+  if(settling)return dragLayer?.data?.preview_projection??raster.data?.preview_projection??null;
   return projection??result?.preview_projection??null;
 }
 function drawSignature(){
@@ -533,7 +559,7 @@ function drawSignature(){
   s.ctx.fillText('1,200',0,top+8);s.ctx.fillText('0 m',9,top+height);s.ctx.fillText('Mode k',left,top+height+30);
   signatureInfo('polar-info','0–1 · 1,200 m',`${data.channels[channel]} · fixed 0–1 scale · east right / north up · ${data.ring_m} m rings`);
   signatureInfo('spectrum-info',`0–${max.toPrecision(3)} · ${includeDC?'DC on':'DC off'}`,`Amplitude |rFFT| / ${nt} · ${includeDC?'DC included':'DC shown in grey; excluded from color scale'}`);
-  Glass.text($('projection-status'),approx?(publicBase?'Estimated from the 10 m grid':'Preview · release for detail'):'Exact · hover to inspect');
+  Glass.text($('projection-status'),approx?(data.live?'Live · 15 min preview · release for detail':'Preview · release for detail'):'Exact · hover to inspect');
   $('projection-status').title=approx?`${data.compute_ms.toFixed(2)} ms · ${(data.coverage*100).toFixed(2)}% cache coverage · missing border excluded`:'24 rings · 5° sectors';
 
 }
@@ -569,6 +595,7 @@ window.addEventListener('resize',()=>{
     Glass.text($('status'),publicBase?'Drag the pin to explore walking times.':'Drag the observation reticle. Release for exact roads and signature.');
     const id=new URLSearchParams(location.search).get('origin');
     await selectAt(id===null?{lat:51.5166,lon:-.1302}:{id},false);if(result)map.setView(result.snapped,15);
+    if(result&&new URLSearchParams(location.search).get('signature')==='1')openWidget('signature');
     warmNetwork();
   }catch(error){Glass.text($('status'),'Unable to open atlas: '+error.message);}
 })();
